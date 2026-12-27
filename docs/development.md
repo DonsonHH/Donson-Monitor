@@ -15,7 +15,7 @@ React 页面通过同源 HTTP 和 WebSocket 连接本机 workerd。`local/entry.
 
 ## 原生依赖
 
-使用 64 位 Node.js 24、npm 11、Go 1.26.8 或更新的已修补版本。开发依赖包含当前平台的 PostgreSQL 和 workerd 可执行文件。安装时不要省略 optional dependencies。若 Linux 上使用 `--ignore-scripts`，演示与测试前须恢复临时 PostgreSQL 包内的链接。
+使用 64 位 Node.js 24、npm 11、Go 1.26.8 或更新的已修补版本。使用 Go 1.27 系列时，最低补丁版本为 1.27.1。开发依赖包含当前平台的 PostgreSQL 和 workerd 可执行文件。安装时不要省略 optional dependencies。若 Linux 上使用 `--ignore-scripts`，演示与测试前须恢复临时 PostgreSQL 包内的链接。
 
 ```sh
 node "local/node_modules/@embedded-postgres/linux-$(node -p 'process.arch')/scripts/hydrate-symlinks.js"
