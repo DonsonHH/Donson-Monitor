@@ -1,3 +1,4 @@
+import { websiteOutcome } from '../../signal/websiteOutcome';
 import { Action, FormInput } from '@/signal/Forms';
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog';
 import { mergeWebsite, coalesceWebsiteReads } from '../../signal/probeUpdates';
@@ -204,13 +205,18 @@ function effectiveReasonLabel(value: string | null) {
   if (value === 'status_in_expected_range') return '原始状态码在正常范围内';
   if (value === 'http_status_mismatch') return '原始状态码不在正常范围内';
   if (value === 'timeout') return '检测超时';
+  if (value === 'unsafe_redirect') return '安全检查已阻止跳转，请核对目标地址';
+  if (value === 'unsafe_host') return '目标地址受限，请核对网址';
   if (value === 'dns_error') return 'DNS 解析失败';
   if (value === 'tls_error') return 'TLS/证书错误';
   if (value === 'network_error') return '网络错误';
-  return value || '暂无判定原因';
+  return '暂无判定原因';
 }
 
 function rawStatusLabel(monitor: WebsiteMonitor) {
+  const issue = websiteOutcome(monitor);
+  if (issue) return issue;
+  if (monitor.status === 'paused' || monitor.status === 'pending') return '—';
   if (monitor.method === 'TCP') {
     if (monitor.last_latency_ms == null) return '-';
     return monitor.status === 'up' ? 'TCP 可达' : effectiveReasonLabel(monitor.last_effective_reason);
@@ -505,7 +511,7 @@ function SortableWebsiteCard({
           <div className="admin-website-card-meta-grid">
             <div className="admin-node-card-meta">
               <Text className="admin-node-card-section-label" size="1" weight="bold">
-                原始响应
+                检测结果
               </Text>
               <Text size="1" title={effectiveReasonLabel(monitor.last_effective_reason)}>
                 {rawStatusLabel(monitor)}
@@ -1118,7 +1124,7 @@ export default function AdminWebsites() {
                       <Table.ColumnHeaderCell className="admin-website-name-cell">名称</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell className="admin-website-url-cell">网址</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell className="admin-website-status-cell">状态</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell className="admin-website-raw-cell">原始响应</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell className="admin-website-raw-cell">检测结果</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell className="admin-website-interval-cell">检测</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell className="admin-website-checked-cell">最近检测</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell className="admin-website-visibility-cell">显示</Table.ColumnHeaderCell>
@@ -1368,6 +1374,11 @@ export default function AdminWebsites() {
                       </Text>
                     )}
                   </Flex>
+                )}
+                {editMonitor?.status === 'down' && editMonitor.last_effective_reason && (
+                  <Text size="2" color="orange" role="status">
+                    {effectiveReasonLabel(editMonitor.last_effective_reason)}
+                  </Text>
                 )}
                 {editMonitor?.probe_priority && (
                   <FallbackStatus site={monitors.find((m) => m.id === editMonitor.id) ?? editMonitor} />

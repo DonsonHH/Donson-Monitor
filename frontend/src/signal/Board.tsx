@@ -1,3 +1,4 @@
+import { websiteOutcome, checkDuration } from './websiteOutcome'
 import { coalesceWebsiteReads } from './probeUpdates'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -600,7 +601,7 @@ function Websites() {
                       <FallbackStatus site={s} compact />
                     </span>
                     <Status value={websiteLabel(s)} />
-                    <span>{s.last_latency_ms == null ? '—' : s.last_latency_ms + ' ms'}</span>
+                    <span>{websiteOutcome(s) ?? checkDuration(s.last_latency_ms)}</span>
                   </span>
                 </GlassAccordionTrigger>
                 <GlassAccordionContent>
@@ -641,6 +642,7 @@ function Websites() {
                     ))}
                   </div>
                   <div className="sig-spec">
+                    {s.status === 'down' && s.last_latency_ms != null && `耗时 ${checkDuration(s.last_latency_ms)} · `}
                     {s.url || '地址已隐藏'} · {candidateSnapshot ? '快照前' : '最近'} 24 小时{' '}
                     {checks.length
                       ? '抽样成功率 ' +
