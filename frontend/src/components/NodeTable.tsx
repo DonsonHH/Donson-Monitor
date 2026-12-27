@@ -180,7 +180,7 @@ function ExpandedNodeDetails({
           </DetailSection>
 
           <DetailSection title="运行状态">
-            <DetailRow label="运行时间" value={formatUptimeZh(live?.uptime)} />
+            <DetailRow label="运行时间" value={formatUptimeZh(live?.uptime ?? undefined)} />
             <DetailRow label="最后上报" value={formatLastReport(lastReportTime)} />
             <DetailRow label="地区" value={node.region || '-'} />
             <RemarkDetailRow value={node.public_remark} />

@@ -19,7 +19,7 @@ test('final transfer rejects late edits, advancing sequences and wrong archives 
   await capture(source, path('base'), key)
   await restore(target, path('base'), key)
   const a = await watermark(source)
-  assert.equal(Object.keys(a.rows).length, 18)
+  assert.equal(Object.keys(a.rows).length, 20)
   assert.equal(a.mfa, 0)
   assert.ok(a.latest.records)
   await source.query("update clients set name='test change' where uuid=$1", [nodes[0].uuid])

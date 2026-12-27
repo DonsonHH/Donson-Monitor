@@ -32,7 +32,8 @@ for (const f of [
   'operations.mjs',
   'server.mjs',
   'config.mjs',
-  '001_website_detail.sql',
+  '002_local.sql',
+  'upgrade.mjs',
 ]) {
   await copyFile(join(here, f), join(out, 'local', f))
 }

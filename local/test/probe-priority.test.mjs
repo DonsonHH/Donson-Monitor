@@ -28,10 +28,11 @@ test('only explicitly bound websites separate fallback failures from fresh, expi
   }))
   const rpc = await rpcFor(db, policy)
   const row = (id) => rpc('cfm_website_monitor', { input_id: id })
-  const record = (id, category, ok, age = 0) =>
+  const record = async (id, category, ok, age = 0, revision) =>
     rpc('cfm_record_website_check', {
       input_check: {
         monitor_id: id,
+        config_revision: revision ?? (await row(id)).config_revision,
         checked_at: new Date(Date.now() - age * 1000).toISOString(),
         source_type: category,
         source_client: category === 'agent' ? source : null,
@@ -45,7 +46,10 @@ test('only explicitly bound websites separate fallback failures from fresh, expi
       },
     })
   assert.equal((await row(1)).last_effective_reason, 'probe_expired')
+  const initialRevision=(await row(1)).config_revision
+  assert.equal(await record(1,'agent',true,1,randomBytes(16).toString('hex')),null)
   await record(1, 'agent', true, 4)
+  assert.equal(await record(1,'agent',false,30), null)
   let a = await record(1, 'worker', false, 2)
   assert.equal(a.status, 'up')
   assert.equal(a.last_latency_ms, 32)
@@ -130,4 +134,8 @@ test('only explicitly bound websites separate fallback failures from fresh, expi
   await db.query("update website_monitors set url='https://new.example.org', enabled=true where id=1")
   assert.equal((await record(1, 'worker', false)).status, 'down')
   assert.equal((await row(1)).probe_priority, undefined)
+  await db.query("update website_monitors set url='https://site-1.example.org' where id=1")
+  assert.equal(await record(1,'agent',true,0,initialRevision),null)
+  assert.equal((await row(1)).status,'pending')
+  assert.deepEqual(await rpc('cfm_website_checks',{input_monitor_id:1,input_limit:60}),[])
 })

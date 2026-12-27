@@ -23,7 +23,7 @@ test('real local worker exposes public data without credentials', async (t) => {
     "insert into website_monitors(name,url,status,hide_url) values ('Example','https://masked.example.org','up',true)",
   )
   await pool.query(
-    "insert into website_checks(monitor_id,checked_at,ok,effective_status,source_type,source_client) values(1,now(),true,'up','agent',$1)",
+    "insert into website_checks(monitor_id,config_revision,checked_at,ok,effective_status,source_type,source_client) select id,config_revision,now(),true,'up','agent',$1 from website_monitors where id=1",
     [nodes[9].uuid],
   )
   const port = await freePort()
@@ -66,6 +66,51 @@ test('real local worker exposes public data without credentials', async (t) => {
   assert.ok(Cookie.includes('cf_monitor_session='))
   const csrf = Cookie.match(/cf_monitor_csrf=([^;]+)/)[1]
   const admin = { Cookie, 'X-CSRF-Token': csrf }
+  // Both the scoped UI and older clients requesting the whole settings object must omit credentials.
+  const privateValues = {
+    telegram_bot_token: randomBytes(18).toString('hex'), telegram_chat_id: '-100012345679',
+    email_smtp_username: 'test-sender@example.org', email_smtp_password: randomBytes(16).toString('hex'), webhook_secret: randomBytes(16).toString('hex'),
+    webhook_password: randomBytes(16).toString('hex'), webhook_url: 'https://hooks.example.org/' + randomBytes(16).toString('hex'),
+    webhook_headers_json: JSON.stringify({'X-Lab-Key':randomBytes(16).toString('hex')}),
+  }
+  const settingsUrl = '/api/admin/settings'
+  const save = async payload => assert.equal((await post(settingsUrl,payload,admin)).status,200)
+  await save(privateValues)
+  const readSettings = async suffix => {
+    const res=await fetch(origin+settingsUrl+suffix,{headers:admin})
+    assert.equal(res.status,200)
+    const data=await res.json()
+    for (const [key,value] of Object.entries(privateValues)) {
+      assert.ok(!(key in data), 'plaintext returned for '+key)
+      assert.ok(!JSON.stringify(data).includes(value))
+      assert.equal(data[key.replace('_json','')+'_set'],'true')
+    }
+    return data
+  }
+  const scoped=await readSettings('?scope=notification')
+  await readSettings('')
+  await readSettings('?refresh=1')
+  await save({webhook_url:'',webhook_secret:'',telegram_bot_token:scoped.telegram_bot_token_preview,
+    email_smtp_password:scoped.email_smtp_password_preview,telegram_chat_id:'',webhook_headers_json:'',webhook_password:''})
+  await readSettings('?scope=notification')
+  await save(Object.fromEntries(Object.keys(privateValues).map(k=>[k.replace('_json','')+'_clear',true])))
+  const cleared=await (await fetch(origin+settingsUrl+'?scope=notification',{headers:admin})).json()
+  for(const key of Object.keys(privateValues)) assert.equal(cleared[key.replace('_json','')+'_set'],'false',key)
+  await pool.query(`insert into website_checks(monitor_id,checked_at,ok,effective_status,source_type,source_client,latency_ms,error)
+    select 1,now()-n*interval '1 hour',true,'up','agent',$1,n,'private transport' from generate_series(1,63) n`,[nodes[9].uuid])
+  const timeline = origin+'/api/admin/websites/1/history'
+  assert.equal((await fetch(timeline)).status,401)
+  assert.equal((await fetch(timeline+'?before=0',{headers:admin})).status,400)
+  assert.equal((await fetch(timeline+'?before=9223372036854775808',{headers:admin})).status,400)
+  const archive = await (await fetch(timeline,{headers:admin})).json()
+  assert.equal(archive.checks.length,60)
+  assert.ok(archive.checks.every(row => row.unversioned && !('source_client' in row) && !('error' in row)))
+  verifyPublic(archive)
+  const older = await (await fetch(timeline+'?before='+archive.next,{headers:admin})).json()
+  assert.equal(older.checks.length,3)
+  assert.equal(older.next,null)
+  assert.equal(new Set([...archive.checks,...older.checks].map(row=>row.checked_at)).size,63)
+  assert.equal((await (await fetch(origin+'/api/admin/websites/1/checks',{headers:admin})).json()).length,1)
   const storage = await (await fetch(origin + '/api/admin/local-storage', { headers: admin })).json()
   assert.ok(storage.database_bytes > storage.history_bytes && storage.history_bytes > 0)
   assert.equal((await fetch(origin + '/api/admin/local-storage')).status, 401)

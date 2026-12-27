@@ -28,7 +28,7 @@ async function historicalSites(pool, snapshot, params) {
                floor(extract(epoch from (b.cutoff-w.checked_at))/greatest(60,floor(b.hours*3600/b.slices))) as bucket,
                w.checked_at,w.ok,w.effective_status,w.effective_reason,w.status_code,w.raw_status_code,
                w.latency_ms,w.source_type
-             from public.website_checks w where w.monitor_id=m.id
+             from public.website_checks w where w.monitor_id=m.id and w.config_revision=m.config_revision
                and w.checked_at>b.cutoff-b.hours*interval '1 hour' and w.checked_at<=b.cutoff
                and (w.source_type='worker' or w.effective_status='up' or not m.agent_probe_status_enabled)
              order by bucket,w.checked_at desc,w.id desc

@@ -341,7 +341,7 @@ function Nodes({ rows, ready }: { rows: NodeRow[]; ready: boolean }) {
             </div>
             <div className="sig-uptime">
               <Clock3 />
-              {data ? formatUptime(data.uptime).split(' ').slice(0, 2).join(' ') : '—'}
+              {data?.uptime != null ? formatUptime(data.uptime).split(' ').slice(0, 2).join(' ') : '—'}
             </div>
             <ChevronRight className="sig-go" size={16} />
           </Link>
@@ -493,10 +493,10 @@ function Detail({ row, rows }: { row: NodeRow; rows: NodeRow[] }) {
                   ? '无历史样本'
                   : '未收到实时数据'
                 : i === 0
-                  ? '平均负载 ' + data.load
+                  ? data.load == null ? '平均负载不可用' : '平均负载 ' + data.load
                   : i === 1
                     ? formatBytes(data.ram) + ' / ' + formatBytes(data.ram_total)
-                    : formatBytes(data.disk) + ' / ' + formatBytes(data.disk_total)}
+                    : data.disk == null || !data.disk_total ? '磁盘数据不可用' : formatBytes(data.disk) + ' / ' + formatBytes(data.disk_total)}
             </small>
           </div>
         ))}
@@ -508,7 +508,7 @@ function Detail({ row, rows }: { row: NodeRow; rows: NodeRow[] }) {
           [candidateSnapshot ? '采样上传' : '实时上传', data && formatSpeed(data.net_out)],
           ['接口累计接收', data && formatBytes(data.net_total_down)],
           ['接口累计发送', data && formatBytes(data.net_total_up)],
-          ['运行时间', data && formatUptime(data.uptime)],
+          ['运行时间', data?.uptime != null ? formatUptime(data.uptime) : '—'],
           ['TCP 连接', data?.connections],
         ].map(([k, v]) => (
           <div key={k}>
@@ -635,7 +635,7 @@ function Websites() {
                         title={
                           new Date(c.checked_at).toLocaleString() +
                           ' · ' +
-                          (c.ok ? c.latency_ms + ' ms' : '失败')
+                          (c.ok ? c.latency_ms == null ? '正常' : c.latency_ms + ' ms' : '失败')
                         }
                       />
                     ))}
@@ -667,7 +667,7 @@ export default function Board() {
   const { uuid } = useParams(),
     location = useLocation()
   const { authLoading, isAuthenticated } = useAuth()
-  const { liveData, error, refresh, streaming } = useLiveData()
+  const { liveData, error, refresh, streaming, snapshotReady } = useLiveData()
   const [samples, setSamples] = useState<PublicBootstrapPayload['candidate_samples']>()
   const [clients, setClients] = useState<ClientInfo[] | null>(null),
     [failed, setFailed] = useState(false),
@@ -675,16 +675,18 @@ export default function Board() {
   useEffect(() => {
     if (authLoading) return
     let current = true
+    let requestId=0
     async function load(fresh = false) {
+      const request=++requestId
       try {
         const payload = await fetchPublicBootstrap({ includeHidden: isAuthenticated, cacheBust: fresh })
-        if (current) {
+        if (current && request===requestId) {
           if (candidateSnapshot) setSamples(payload.candidate_samples ?? {})
           setClients(payload.clients ?? [])
           setFailed(false)
         }
       } catch {
-        if (current) setFailed(true)
+        if (current && request===requestId) setFailed(true)
       }
     }
     void load(retry > 0)
@@ -694,7 +696,7 @@ export default function Board() {
       unsub()
     }
   }, [retry, authLoading, isAuthenticated])
-  const rows = useMemo(() => nodeRows(clients || [], liveData, samples), [clients, liveData, samples])
+  const rows = useMemo(() => nodeRows(clients || [], snapshotReady ? liveData : null, samples), [clients, liveData, samples, snapshotReady])
   const row = rows.find((r) => r.c.uuid === uuid)
   if (new URLSearchParams(location.search).get('view') === 'websites') return <Websites />
   return (
@@ -708,7 +710,7 @@ export default function Board() {
                 <GlassPopoverTrigger>
                   <span className="sig-connection">
                     <i className={error || failed ? 'lost' : streaming ? '' : 'sync'} />
-                    {error || failed ? '连接中断' : streaming ? '实时更新' : '同步中'}
+                    {error || failed ? '连接中断' : streaming && snapshotReady ? '实时更新' : '同步中'}
                     {liveData?.timestamp && (
                       <time>{new Date(liveData.timestamp).toLocaleTimeString('zh-CN', { hour12: false })}</time>
                     )}
@@ -775,7 +777,7 @@ export default function Board() {
           </>
         )
       ) : (
-        <Nodes rows={rows} ready={!!liveData || !!samples} />
+        <Nodes rows={rows} ready={snapshotReady || !!samples} />
       )}
     </>
   )

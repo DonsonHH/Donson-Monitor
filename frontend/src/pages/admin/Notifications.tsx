@@ -1,3 +1,4 @@
+import { summarizeSelectionValue } from '../../utils/batchPrefill';
 import { Action, FormInput, Choice } from '@/signal/Forms';
 import { GlassTabs } from '@/components/liquid-glass';
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox';
@@ -19,6 +20,16 @@ import Loading from '../../components/Loading';
 import { useApi } from '../../contexts/AuthContext';
 import { SettingCard, SettingInput, SettingTextarea } from '../../components/admin/SettingCard';
 import { getChangedSettings, type SettingsMap } from '../../utils/settingsDiff';
+
+const credentialFields = {
+  email_smtp_username: 'SMTP 用户名', email_smtp_password: 'SMTP 密码',
+  telegram_bot_token: 'Bot Token', telegram_chat_id: 'Chat ID',
+  webhook_url: 'Webhook 地址', webhook_secret: '签名密钥',
+  webhook_password: 'Basic Auth 密码', webhook_headers_json: 'Headers',
+} as const;
+type Credential = keyof typeof credentialFields;
+const credentialKeys = Object.keys(credentialFields) as Credential[];
+const credentialPrefix = (key: Credential) => key.replace(/_json$/, '');
 
 const notificationTabValues = ['settings', 'offline', 'expiry', 'load'] as const;
 type NotificationTab = (typeof notificationTabValues)[number];
@@ -80,6 +91,7 @@ function clientDisplayIp(client: NotificationClient) {
   return client.ipv4 || client.ipv6 || '';
 }
 
+const DEFAULT_GRACE_PERIOD_SEC = 360;
 export default function AdminNotifications() {
   const apiFetch = useApi();
   const navigate = useNavigate();
@@ -98,6 +110,7 @@ export default function AdminNotifications() {
   const [settings, setSettings] = useState<SettingsMap>({});
   const [originalSettings, setOriginalSettings] = useState<SettingsMap>({});
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [testRecipient, setTestRecipient] = useState('');
   const [testEmailSending, setTestEmailSending] = useState(false);
   const [testWebhookSending, setTestWebhookSending] = useState(false);
@@ -118,10 +131,11 @@ export default function AdminNotifications() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
-  const [batchForm, setBatchForm] = useState({ enable: true, grace_period: 180 });
+  const [mixedValues,setMixedValues]=useState(false);
+  const [batchForm, setBatchForm] = useState({ enable: true, grace_period: DEFAULT_GRACE_PERIOD_SEC });
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingOffline, setEditingOffline] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ enable: false, grace_period: 180 });
+  const [editForm, setEditForm] = useState({ enable: false, grace_period: DEFAULT_GRACE_PERIOD_SEC });
   const [expiryBatchDialogOpen, setExpiryBatchDialogOpen] = useState(false);
   const [expiryBatchForm, setExpiryBatchForm] = useState({ enable: true, advance_days: 7 });
   const [expiryEditDialogOpen, setExpiryEditDialogOpen] = useState(false);
@@ -297,7 +311,7 @@ export default function AdminNotifications() {
       body: JSON.stringify({
         client: clientUuid,
         enable,
-        grace_period: notificationMap.get(clientUuid)?.grace_period ?? 180,
+        grace_period: notificationMap.get(clientUuid)?.grace_period ?? DEFAULT_GRACE_PERIOD_SEC,
       }),
     });
     if (result.success) {
@@ -314,7 +328,7 @@ export default function AdminNotifications() {
     setEditingOffline(clientUuid);
     setEditForm({
       enable: existing?.enable || false,
-      grace_period: existing?.grace_period || 180,
+      grace_period: existing?.grace_period ?? DEFAULT_GRACE_PERIOD_SEC,
     });
     setEditDialogOpen(true);
   };
@@ -344,7 +358,9 @@ export default function AdminNotifications() {
       toast.error('请先选择服务器');
       return;
     }
-    setBatchForm({ enable: true, grace_period: 180 });
+    const summary=summarizeSelectionValue(selectedClients.map(id=>notificationMap.get(id)?.grace_period??DEFAULT_GRACE_PERIOD_SEC),DEFAULT_GRACE_PERIOD_SEC);
+    setMixedValues(!summary.consistent);
+    setBatchForm({ enable: true, grace_period: summary.value });
     setBatchDialogOpen(true);
   };
 
@@ -425,7 +441,9 @@ export default function AdminNotifications() {
       toast.error('请先选择服务器');
       return;
     }
-    setExpiryBatchForm({ enable: true, advance_days: 7 });
+    const summary=summarizeSelectionValue(selectedClients.map(id=>expiryNotificationMap.get(id)?.advance_days??7),7);
+    setMixedValues(!summary.consistent);
+    setExpiryBatchForm({ enable: true, advance_days: summary.value });
     setExpiryBatchDialogOpen(true);
   };
 
@@ -454,18 +472,48 @@ export default function AdminNotifications() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  const updateSensitiveWebhookSetting = (
-    key: 'webhook_url' | 'webhook_secret' | 'webhook_headers_json' | 'webhook_password',
-    value: string,
-  ) => {
-    const clearKey =
-      key === 'webhook_url' ? 'webhook_url_clear' : key === 'webhook_secret' ? 'webhook_secret_clear' : '';
+  const updateCredential = (key: Credential, value: string) => {
     setSettings((prev) => {
       const next = { ...prev, [key]: value };
-      if (value && clearKey) delete next[clearKey];
+      delete next[`${credentialPrefix(key)}_clear`];
       return next;
     });
   };
+  const hint = (key: Credential, fallback: string) => {
+    const field = credentialPrefix(key);
+    if (settings[`${field}_clear`] === 'true') return '保存后清除';
+    if (settings[`${field}_set`] !== 'true') return fallback;
+    return settings[`${field}_preview`] || '已配置，留空保留';
+  };
+  const removeCredential = (key: Credential) => {
+    const field = credentialPrefix(key);
+    if (settings[`${field}_set`] !== 'true' || settings[key]) return null;
+    const removing = settings[`${field}_clear`] === 'true';
+    const text = removing ? '撤销清除' : '清除已保存值';
+    return (
+      <div className="mt-2 flex justify-end">
+        <Action size="sm" tone={removing ? 'normal' : 'danger'} disabled={settingsSaving}
+          aria-label={`${text} · ${credentialFields[key]}`} aria-pressed={removing}
+          onClick={() => updateSetting(`${field}_clear`, removing ? 'false' : 'true')}>
+          {text}
+        </Action>
+      </div>
+    );
+  };
+  const pendingChanges = () => {
+    const payload = { ...settings };
+    delete payload.webhook_url_host;
+    for (const key of credentialKeys) {
+      const field = credentialPrefix(key);
+      delete payload[`${field}_set`];
+      delete payload[`${field}_preview`];
+      if (payload[`${field}_clear`] !== 'true') delete payload[`${field}_clear`];
+      if (!payload[key] || payload[key] === originalSettings[`${field}_preview`]) delete payload[key];
+    }
+    return getChangedSettings(payload, originalSettings);
+  };
+  const cannotTest = (channel: string) => settingsSaving || credentialKeys.some(key =>
+    key.startsWith(channel) && settings[`${credentialPrefix(key)}_clear`] === 'true');
 
   const handleNotificationMethodChange = (value: string) => {
     updateSetting('notification_method', value);
@@ -474,35 +522,7 @@ export default function AdminNotifications() {
 
   const saveNotificationSettings = async () => {
     if (!loadedTabs.settings || settingsSaving) return;
-    const payload = { ...settings };
-    delete payload.email_smtp_password_set;
-    delete payload.webhook_url_set;
-    delete payload.webhook_secret_set;
-    delete payload.webhook_headers_set;
-    delete payload.webhook_password_set;
-    delete payload.webhook_url_host;
-    if (!payload.email_smtp_password) {
-      delete payload.email_smtp_password;
-    }
-    if (payload.webhook_url_clear !== 'true') {
-      delete payload.webhook_url_clear;
-    }
-    if (payload.webhook_secret_clear !== 'true') {
-      delete payload.webhook_secret_clear;
-    }
-    if (!payload.webhook_url && payload.webhook_url_clear !== 'true') {
-      delete payload.webhook_url;
-    }
-    if (!payload.webhook_secret && payload.webhook_secret_clear !== 'true') {
-      delete payload.webhook_secret;
-    }
-    if (!payload.webhook_headers_json) {
-      delete payload.webhook_headers_json;
-    }
-    if (!payload.webhook_password) {
-      delete payload.webhook_password;
-    }
-    const changedSettings = getChangedSettings(payload, originalSettings);
+    const changedSettings = pendingChanges();
     if (Object.keys(changedSettings).length === 0) {
       toast.info('没有需要保存的改动');
       return;
@@ -515,6 +535,10 @@ export default function AdminNotifications() {
         body: JSON.stringify(changedSettings),
       });
       if (result.success) {
+        // Drop plaintext drafts before a refresh, including when that refresh fails.
+        setSettings({});
+        setOriginalSettings({});
+        setLoadedTabs((prev) => ({ ...prev, settings: false }));
         await loadSettingsTab(true);
         toast.success('通知设置已保存');
       } else {
@@ -594,10 +618,12 @@ export default function AdminNotifications() {
 
   // ─── Test message ───
   const sendTestMessage = async () => {
+    if (testingTelegram || cannotTest('telegram')) return;
+    setTestingTelegram(true);
     try {
       const result = await apiFetch('/admin/test/sendMessage', {
         method: 'POST',
-        body: JSON.stringify({ message: 'Donson Monitor 测试消息 - 通知配置成功!' }),
+        body: JSON.stringify({ channel: 'telegram', settings: pendingChanges(), message: 'Donson Monitor 测试消息 - 通知配置成功!' }),
       });
       if (result.success) {
         toast.success('测试消息已发送');
@@ -606,6 +632,8 @@ export default function AdminNotifications() {
       }
     } catch {
       toast.error('发送失败');
+    } finally {
+      setTestingTelegram(false);
     }
   };
 
@@ -616,6 +644,7 @@ export default function AdminNotifications() {
         method: 'POST',
         body: JSON.stringify({
           channel: 'email',
+          settings: pendingChanges(),
           message: 'Donson Monitor 测试消息 - 邮件通知配置成功!',
           test_recipient: testRecipient.trim(),
         }),
@@ -639,6 +668,7 @@ export default function AdminNotifications() {
         method: 'POST',
         body: JSON.stringify({
           channel: 'webhook',
+          settings: pendingChanges(),
           message: 'Donson Monitor 测试消息 - Webhook 通知配置成功!',
         }),
       });
@@ -666,22 +696,6 @@ export default function AdminNotifications() {
         : webhookFormat === 'custom'
           ? '自定义模式可留空'
           : '当前平台通常不需要 Secret';
-  const notificationMethodLabel =
-    notificationMethod === 'email'
-      ? 'SMTP 邮件'
-      : notificationMethod === 'webhook'
-        ? 'Webhook'
-        : notificationMethod === 'none'
-          ? '关闭'
-          : 'Telegram';
-  const notificationMethodBadgeColor =
-    notificationMethod === 'email'
-      ? 'blue'
-      : notificationMethod === 'webhook'
-        ? 'amber'
-        : notificationMethod === 'none'
-          ? 'gray'
-          : 'green';
   const showClientSearch = activeTab === 'offline' || activeTab === 'expiry';
   const retryRules = (
     <div className="sig-empty" role="alert">
@@ -798,7 +812,7 @@ export default function AdminNotifications() {
               ) : tabLoading.settings ? (
                 <Loading />
               ) : (
-                <Flex direction="column" gap="4">
+                <Flex direction="column" gap="4" inert={settingsSaving} aria-busy={settingsSaving}>
                   <SettingCard title="通知通道" defaultOpen>
                     <div className="notification-channel-row">
                       <Box>
@@ -819,10 +833,14 @@ export default function AdminNotifications() {
                           ]}
                           className="notification-method-select"
                         />
-                        <Badge color={notificationMethodBadgeColor} variant="soft">
-                          {notificationMethodLabel}
-                        </Badge>
+
                       </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-4">
+                      <Switch label="节点 IP 变更通知" checked={settings.enable_ip_change_notification === 'true'}
+                        onChange={(v) => updateSetting('enable_ip_change_notification', String(v))} />
+                      <Switch label="从未上报也通知" checked={settings.offline_notify_never_reported !== 'false'}
+                        onChange={(v) => updateSetting('offline_notify_never_reported', String(v))} />
                     </div>
                   </SettingCard>
 
@@ -886,24 +904,22 @@ export default function AdminNotifications() {
                           <SettingInput
                             label="用户名"
                             value={settings.email_smtp_username || ''}
-                            onChange={(value) => updateSetting('email_smtp_username', value)}
-                            placeholder="user@example.com"
+                            onChange={(value) => updateCredential('email_smtp_username', value)}
+                            placeholder={hint('email_smtp_username', 'user@example.com')}
                             width="32ch"
                           />
+                          {removeCredential('email_smtp_username')}
                         </div>
                         <div>
                           <SettingInput
                             label="密码"
                             type="password"
                             value={settings.email_smtp_password || ''}
-                            onChange={(value) => updateSetting('email_smtp_password', value)}
-                            placeholder={
-                              settings.email_smtp_password_set === 'true'
-                                ? '已保存密码，留空则不修改'
-                                : 'SMTP 密码或授权码'
-                            }
+                            onChange={(value) => updateCredential('email_smtp_password', value)}
+                            placeholder={hint('email_smtp_password', 'SMTP 密码或授权码')}
                             width="34ch"
                           />
+                          {removeCredential('email_smtp_password')}
                         </div>
                         <div>
                           <SettingInput
@@ -944,7 +960,7 @@ export default function AdminNotifications() {
                         <Action
                           className="notification-email-test-button"
                           onClick={sendTestEmail}
-                          disabled={testEmailSending}
+                          disabled={testEmailSending || cannotTest('email')}
                           icon={<Send />}
                           tone="normal"
                         >
@@ -956,40 +972,44 @@ export default function AdminNotifications() {
 
                   <SettingCard
                     title="Telegram 通知"
-                    description="Bot 与辅助告警策略"
+                    description="机器人与接收会话"
                     open={telegramOpen}
                     onOpenChange={setTelegramOpen}
                   >
                     <div className="notification-telegram-grid">
                       <div>
                         <SettingInput
+                          type="password"
                           label="Bot Token"
                           description="从 @BotFather 获取"
                           value={settings.telegram_bot_token || ''}
-                          onChange={(value) => updateSetting('telegram_bot_token', value)}
-                          placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+                          onChange={(value) => updateCredential('telegram_bot_token', value)}
+                          placeholder={hint('telegram_bot_token', '输入 Bot Token')}
                           width="52ch"
                         />
+                        {removeCredential('telegram_bot_token')}
                       </div>
                       <div>
                         <SettingInput
+                          type="password"
                           label="Chat ID"
-                          description="群组或用户 Chat ID"
                           value={settings.telegram_chat_id || ''}
-                          onChange={(value) => updateSetting('telegram_chat_id', value)}
-                          placeholder="-1001234567890"
+                          onChange={(value) => updateCredential('telegram_chat_id', value)}
+                          placeholder={hint('telegram_chat_id', '群组或用户 ID')}
                           width="18ch"
                         />
+                        {removeCredential('telegram_chat_id')}
                       </div>
                     </div>
                     <div className="notification-telegram-test-row" aria-label="Telegram 测试">
                       <Action
                         className="notification-telegram-test-button"
                         onClick={sendTestMessage}
+                        disabled={testingTelegram || cannotTest('telegram')}
                         icon={<Send />}
                         tone="normal"
                       >
-                        Telegram 测试
+                        {testingTelegram ? '发送中…' : 'Telegram 测试'}
                       </Action>
                     </div>
                   </SettingCard>
@@ -1016,15 +1036,12 @@ export default function AdminNotifications() {
                           <FormInput
                             label="Webhook 地址"
                             value={settings.webhook_url || ''}
-                            placeholder={
-                              settings.webhook_url_set === 'true'
-                                ? '已保存 URL，留空则不修改'
-                                : 'https://hooks.example.com/...'
-                            }
+                            placeholder={hint('webhook_url', 'https://hooks.example.org/…')}
                             type="password"
                             autoComplete="off"
-                            onValueChange={(next) => updateSensitiveWebhookSetting('webhook_url', next)}
+                            onValueChange={(next) => updateCredential('webhook_url', next)}
                           />
+                          {removeCredential('webhook_url')}
                         </div>
                       </div>
                       <div className="notification-webhook-options-grid">
@@ -1062,11 +1079,10 @@ export default function AdminNotifications() {
                               label="签名密钥"
                               type="password"
                               value={settings.webhook_secret || ''}
-                              placeholder={
-                                settings.webhook_secret_set === 'true' ? '已保存 Secret，留空则不修改' : '可选'
-                              }
-                              onValueChange={(next) => updateSensitiveWebhookSetting('webhook_secret', next)}
+                              placeholder={hint('webhook_secret', '可选')}
+                              onValueChange={(next) => updateCredential('webhook_secret', next)}
                             />
+                            {removeCredential('webhook_secret')}
                           </div>
                         </div>
                       </div>
@@ -1136,7 +1152,7 @@ export default function AdminNotifications() {
                                 onValueChange={(next) => updateSetting('webhook_username', next)}
                               />
                             </div>
-                            <label className="notification-webhook-field notification-webhook-wide">
+                            <div className="notification-webhook-field notification-webhook-wide">
                               <Text className="notification-webhook-field-label" size="2" weight="medium">
                                 Headers JSON
                               </Text>
@@ -1145,15 +1161,16 @@ export default function AdminNotifications() {
                                   ? '已保存 Headers，留空则不修改'
                                   : '键和值都必须是字符串，不要同时配置 Authorization 与 Basic Auth'}
                               </Text>
-                              <textarea
+                              <textarea aria-label="Headers JSON"
                                 rows={3}
                                 value={settings.webhook_headers_json || ''}
                                 onChange={(event) =>
-                                  updateSensitiveWebhookSetting('webhook_headers_json', event.target.value)
+                                  updateCredential('webhook_headers_json', event.target.value)
                                 }
-                                placeholder='{"X-Token":"token"}'
+                                placeholder={hint('webhook_headers_json', '{"X-Token":"…"}')}
                               />
-                            </label>
+                              {removeCredential('webhook_headers_json')}
+                            </div>
                             <label className="notification-webhook-field notification-webhook-wide">
                               <Text className="notification-webhook-field-label" size="2" weight="medium">
                                 Body 模板
@@ -1180,18 +1197,17 @@ export default function AdminNotifications() {
                                 label="密码"
                                 type="password"
                                 value={settings.webhook_password || ''}
-                                placeholder={
-                                  settings.webhook_password_set === 'true' ? '已保存密码，留空则不修改' : 'password'
-                                }
-                                onValueChange={(next) => updateSensitiveWebhookSetting('webhook_password', next)}
+                                placeholder={hint('webhook_password', '可选')}
+                                onValueChange={(next) => updateCredential('webhook_password', next)}
                               />
+                              {removeCredential('webhook_password')}
                             </div>
                           </div>
                         )}
                         <Action
                           className="notification-webhook-test-button"
                           onClick={sendTestWebhook}
-                          disabled={testWebhookSending}
+                          disabled={testWebhookSending || cannotTest('webhook')}
                           icon={<Send />}
                           tone="normal"
                         >
@@ -1253,7 +1269,7 @@ export default function AdminNotifications() {
                             const notification = notificationMap.get(client.uuid);
                             const displayIp = clientDisplayIp(client);
                             const enabled = notification?.enable || false;
-                            const gracePeriod = notification?.grace_period || 180;
+                            const gracePeriod = notification?.grace_period ?? DEFAULT_GRACE_PERIOD_SEC;
                             const lastNotified = notification?.last_notified;
                             const lastNotifiedText = lastNotified
                               ? new Date(lastNotified).getFullYear() < 2000
@@ -1665,7 +1681,7 @@ export default function AdminNotifications() {
       <GlassDialog open={batchDialogOpen} onOpenChange={setBatchDialogOpen}>
         <GlassDialogContent className="mn-dialog ">
           <GlassDialogTitle>批量编辑离线通知</GlassDialogTitle>
-          <GlassDialogDescription>将为 {selectedClients.length} 个选中节点统一设置离线通知参数</GlassDialogDescription>
+          <GlassDialogDescription>将为 {selectedClients.length} 个选中节点统一设置离线通知参数{mixedValues?'，现有宽限期不一致':''}</GlassDialogDescription>
           <div className="mn-form-scroll min-h-0 overflow-y-auto">
             <Flex direction="column" gap="3">
               <label>
@@ -1772,7 +1788,7 @@ export default function AdminNotifications() {
       <GlassDialog open={expiryBatchDialogOpen} onOpenChange={setExpiryBatchDialogOpen}>
         <GlassDialogContent className="mn-dialog ">
           <GlassDialogTitle>批量编辑到期通知</GlassDialogTitle>
-          <GlassDialogDescription>将为 {selectedClients.length} 个选中节点统一设置到期提醒参数</GlassDialogDescription>
+          <GlassDialogDescription>将为 {selectedClients.length} 个选中节点统一设置到期提醒参数{mixedValues?'，现有提前天数不一致':''}</GlassDialogDescription>
           <div className="mn-form-scroll min-h-0 overflow-y-auto">
             <Flex direction="column" gap="3">
               <label>

@@ -63,6 +63,8 @@ export MONITOR_CONFIG="$HOME/.monitor-private/setup.json"
 node local/operations.mjs backup "$HOME/monitor-$(date -u +%Y%m%d-%H%M%S).signal"
 ```
 
+新版整库归档固定为 20 张表，包括 18 张业务表、通知投递状态和本地探针任务号映射。活动和已退役的任务号随数据保留。归档不包括外部代理配置、运行配置、策略文件、实时连接和 Durable Objects 本地文件。单独保护这些配置。不要复制正在写入的 SQLite 文件。
+
 归档使用 AES-256-GCM。保持副本和密钥分开，使用独立测试机或全新集群演练恢复。以下命令中，`MONITOR_CONFIG` 必须指向**恢复目标的专用配置**，保留原 `archiveKey` 与 `jwt`，更换目标数据库和运行角色口令。禁止使用现役库演练。
 
 ```sh
@@ -75,4 +77,24 @@ node local/operations.mjs verify
 
 ## 升级与回退
 
-记录在用版本，先保留加密快照并在隔离库验证。构建到新的目录，确认数据库结构及 RPC 兼容，再切换服务入口。保留上一版静态哈希文件供仍打开的标签使用。回退应用时保持运行目录、凭据和已接收的数据不变。若新版本要求结构升级，先核实旧版本能否读取新结构，避免用旧快照覆盖上线后产生的数据。
+### 从早期 2.0.1 自托管版本升级
+
+仅适用于使用 [上一版自托管代码](https://github.com/DonsonHH/Donson-Monitor/commit/cefed9bbffa21f7628bd4d14b57c3c9cd8bc076281c84b47e8b501a12319fa36) 安装、已启用且已核验的专用 PostgreSQL 数据库。新安装不需要运行升级程序。原始云端数据库请单独规划导入，不能直接执行本节的命令。
+
+1. 在旧版目录用旧版 `local/operations.mjs backup` 导出 18 表归档，保存运行配置、策略及密钥。在单独的空集群用同一旧版本完成恢复和核验。新版恢复程序会拒绝不同表集的旧归档。
+2. 新版本构建到独立目录。先在不接收外部流量的副本演练。在正式维护窗口停止本站应用和所有写入端，保持数据库运行。确保管理配置指向目标专用库，权限为 0600。`check` 会暂时加锁并在同一事务中试运行后回滚，避开业务高峰。
+
+```sh
+export MONITOR_CONFIG="$HOME/.monitor-private/setup.json"
+node local/upgrade.mjs check
+node local/upgrade.mjs apply
+```
+
+3. 核对两个命令均返回 `unchanged: true`，且 `apply` 返回 `committed: true`。程序逐表比较原有字段内容与业务序列，保存旧版数据库函数，增加新字段和本地任务映射。遇到错误应先确认当前函数和版本，再决定下一步。
+4. 用原 `runtime.json` 启动新版。核验公开范围、匿名管理拒绝、登录、实时上报、网站检测和历史入库。旧版没有配置版本号的检查在「网站 → 编辑 → 过往记录」中查看，按原保留策略过期。新的可用率在收到当前配置的样本后开始计算。最后重新导出并在新集群验证 20 表归档。
+
+### 回退到原有应用
+
+如果需要回退，停止本站应用和其他写入，使用新版管理程序运行 `node local/upgrade.mjs rollback`，核验通过后用原运行配置启动旧应用。保留升级后已写入的记录、附加字段及当前数据库。不要恢复旧快照覆盖现库。
+
+再次升级时，先停写并在新版目录用相同管理配置运行 `node local/upgrade.mjs resume`。回退期间写入的旧格式网站检查保留在过往记录。`rollback` 和 `resume` 只支持执行过上述原地升级的数据库。

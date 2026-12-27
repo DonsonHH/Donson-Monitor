@@ -35,7 +35,7 @@ export const places: Record<string, number[]> = {
   TR: [35, 39],
   PH: [122, 14],
 }
-export const ratio = (v?: number, t?: number) => (v != null && t && t > 0 ? (100 * v) / t : null)
+export const ratio = (v?: number | null, t?: number | null) => (v != null && t && t > 0 ? (100 * v) / t : null)
 export const percent = (v: number | null) => (v == null || !Number.isFinite(v) ? '—' : Math.round(v) + '%')
 export function nodeRows(
   clients: ClientInfo[],

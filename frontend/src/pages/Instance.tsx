@@ -108,7 +108,7 @@ export default function Instance() {
   const [shouldLoadPing, setShouldLoadPing] = useState(false);
   const [gpuRecords, setGpuRecords] = useState<PublicGpuRecord[]>([]);
   const pingSectionRef = useRef<HTMLDivElement | null>(null);
-  const { liveData } = useLiveData();
+  const { liveData, snapshotReady } = useLiveData();
   const liveRecord = uuid ? liveData?.data?.[uuid] : undefined;
   const onlineSet = useMemo(() => new Set(liveData?.online || []), [liveData?.online]);
   const groupedClients = useMemo(() => {
@@ -330,6 +330,7 @@ export default function Instance() {
         <InstanceNodeSidebar
           groups={groupedClients}
           activeUuid={uuid || ''}
+          statusReady={snapshotReady}
           onlineSet={onlineSet}
           liveData={liveData?.data || {}}
           onSelect={(nextUuid) => navigate(`/telemetry/${encodeURIComponent(nextUuid)}`)}
@@ -360,7 +361,7 @@ export default function Instance() {
               )}
               {latest && (
                 <Badge color="green" variant="solid">
-                  <Activity size={12} /> 已运行 {formatUptime(latest.uptime)}
+                  <Activity size={12} /> 已运行 {latest.uptime == null ? '—' : formatUptime(latest.uptime)}
                 </Badge>
               )}
             </Flex>
@@ -748,12 +749,14 @@ function InstanceNodeSidebar({
   groups,
   activeUuid,
   onlineSet,
+  statusReady,
   liveData,
   onSelect,
 }: {
   groups: Array<{ group: string; nodes: ClientInfo[] }>;
   activeUuid: string;
   onlineSet: Set<string>;
+  statusReady: boolean;
   liveData: Record<string, Partial<PublicMonitorRecord>>;
   onSelect: (uuid: string) => void;
 }) {
@@ -769,7 +772,7 @@ function InstanceNodeSidebar({
                 节点列表
               </Text>
               <Text size="1" color="gray">
-                {onlineSet.size} / {total} 在线
+                {statusReady ? `${onlineSet.size} / ${total} 在线` : '同步中'}
               </Text>
             </Box>
           </Flex>
@@ -796,14 +799,14 @@ function InstanceNodeSidebar({
                       title={node.name}
                     >
                       <span
-                        className={`instance-sidebar-status${isOnline ? ' is-online' : ' is-offline'}`}
+                        className={`instance-sidebar-status${!statusReady ? '' : isOnline ? ' is-online' : ' is-offline'}`}
                         aria-hidden="true"
                       />
                       <Flag region={node.region} size={16} />
                       <span className="instance-sidebar-node-main">
                         <span className="instance-sidebar-node-name">{node.name}</span>
                         <span className="instance-sidebar-node-meta">
-                          {isOnline ? `CPU ${(live?.cpu ?? 0).toFixed(0)}%` : '离线'}
+                          {!statusReady ? '同步中' : !isOnline ? '离线' : live?.cpu == null ? '等待采样' : `CPU ${live.cpu.toFixed(0)}%`}
                         </span>
                       </span>
                     </Action>

@@ -26,7 +26,7 @@ export async function initialize(pool, runtimePassword, initialOwner) {
       .sort((a, b) => parseInt(a) - parseInt(b))
     if (files.length !== 7) throw Error('Review schema before upgrading')
     for (const f of files) await sql.query(await readFile(new URL(f, migrations), 'utf8'))
-    await sql.query(await readFile(new URL('./001_website_detail.sql', import.meta.url), 'utf8'))
+    // The upstream revision-aware detail function now has the correct LIMIT subquery.
     await sql.query(`create schema monitor_local;
   create table monitor_local.state(singleton boolean primary key check(singleton),active boolean not null default false,
    verified boolean not null default false,last_snapshot timestamptz);
@@ -50,6 +50,7 @@ export async function initialize(pool, runtimePassword, initialOwner) {
   grant execute on function public.cfm_local_storage() to cf_monitor_worker;
   grant service_role to cf_monitor_worker;
   grant cf_monitor_app to service_role;`)
+    await sql.query(await readFile(new URL('./002_local.sql',import.meta.url),'utf8'))
     if (runtimePassword) await sql.query("alter role cf_monitor_worker password '" + runtimePassword + "'")
     if (initialOwner) {
       if (!runtimePassword || !initialOwner.hash || !initialOwner.username || !initialOwner.id)
@@ -89,6 +90,12 @@ export async function rpcFor(pool, websitePolicy = []) {
       body[k] != null && ['json', 'jsonb'].includes(fields.get(k)) ? JSON.stringify(body[k]) : body[k],
     )
     const args = keys.map((k, i) => '"' + k + '" => $' + (i + 1)).join(',')
-    return (await db.query('select public.' + name + '(' + args + ') as result', values)).rows[0].result
+    const call = 'public.' + name + '(' + args + ')'
+    const query = name === 'cfm_agent_website_probe_tasks'
+      ? `select coalesce(jsonb_agg(task || jsonb_build_object('probe_task_id', r.wire_id) order by pos),'[]'::jsonb) as result
+           from jsonb_array_elements(${call}) with ordinality as t(task,pos)
+           join monitor_local.probe_routes r on r.monitor_id=(task->>'id')::bigint and r.revision=(task->>'config_revision')::uuid`
+      : `select ${call} as result`
+    return (await db.query(query, values)).rows[0].result
   })
 }

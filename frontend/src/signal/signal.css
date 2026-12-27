@@ -1989,3 +1989,6 @@ body {
     white-space: nowrap;
   }
 }
+
+/* Keep the status text legible over the map in each appearance. */
+.sig-hero .sig-breakdown .sig-status {color:inherit;font-weight:550}

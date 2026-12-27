@@ -33,9 +33,12 @@ try {
   await pool.query(`insert into website_monitors(name,url,status,last_status_code,last_checked_at,last_latency_ms,hide_url)
   values ('个人主页','https://home.example.org','up',200,now(),82,false),
   ('项目文档','https://docs.example.org','up',200,now(),126,true),('文件服务','https://files.example.org','down',503,now(),418,true);
-  insert into website_checks(monitor_id,checked_at,ok,effective_status,latency_ms,status_code)
-  select m.id,now()-n*interval '12 min',not(m.id=3 and n<8),case when m.id=3 and n<8 then 'down' else 'up' end,
-  85+(n%17)*2,case when m.id=3 and n<8 then 503 else 200 end from website_monitors m cross join generate_series(0,119) n`)
+  insert into website_checks(monitor_id,config_revision,checked_at,ok,effective_status,latency_ms,status_code)
+  select m.id,m.config_revision,now()-n*interval '12 min',not(m.id=3 and n<8),case when m.id=3 and n<8 then 'down' else 'up' end,
+  85+(n%17)*2,case when m.id=3 and n<8 then 503 else 200 end from website_monitors m cross join generate_series(0,119) n;
+  insert into website_checks(monitor_id,checked_at,ok,effective_status,latency_ms,source_type)
+  select m.id,now()-interval '1 day'-n*interval '15 min',true,'up',70+n%8,'worker'
+  from website_monitors m cross join generate_series(1,78) n`)
   app = await serve({
     pool,
     dir,

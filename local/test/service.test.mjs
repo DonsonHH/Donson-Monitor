@@ -51,7 +51,7 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
   await assert.rejects(operate({ ...c, jwt: random() }, 'verify'))
   const counts = await operate(c, 'verify')
   assert.equal(counts.users, 1)
-  assert.equal(counts.verifiedTables, 18)
+  assert.equal(counts.verifiedTables, 20)
   assert.match(counts.snapshot, /\.\d{6}Z$/)
   assert.ok(counts.receipt)
   await assert.rejects(
@@ -203,6 +203,6 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
   await target.query('delete from users')
   await assert.rejects(start(runtime),/Missing owners/)
   t.diagnostic(
-    'Rechecked 18 digests, blocked changed rows and advanced sequences, restored post-login backup into a separate cluster.',
+    'Rechecked 20 digests, blocked changed rows and advanced sequences, restored post-login backup into a separate cluster.',
   )
 })

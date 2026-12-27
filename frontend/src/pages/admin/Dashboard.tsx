@@ -93,6 +93,7 @@ interface AdminClient extends ClientInfo {
   updated_at: string;
   auto_renewal: boolean;
   traffic_limit_type: string;
+  traffic_reset_day?: number;
 }
 
 type CommandClient = Partial<AdminClient> & Pick<AdminClient, 'uuid' | 'name'> & { token?: string };
@@ -119,6 +120,7 @@ function optimisticAdminClient(created: CommandClient): AdminClient {
     currency: '$',
     expired_at: '',
     traffic_limit: 0,
+    traffic_reset_day: 1,
     traffic_limit_type: 'max',
     sort_order: 0,
     token_last_used_at: null,
@@ -161,7 +163,7 @@ interface SortableRowProps {
   node: AdminClient;
   selected: boolean;
   onSelect: (uuid: string) => void;
-  isOnline: boolean;
+  isOnline: boolean | null;
   onDetail: (client: AdminClient) => void;
   onEdit: (client: AdminClient) => void;
   onDelete: (client: AdminClient) => void;
@@ -320,7 +322,7 @@ const SortableNodeCard = React.memo(function SortableNodeCard({
         </span>
       </button>
       <div className="mn-node-presence">
-        <span className={isOnline ? 'mn-up' : 'mn-idle'}>{isOnline ? '在线' : '离线'}</span>
+        <span className={isOnline ? 'mn-up' : 'mn-idle'}>{isOnline == null ? '同步中' : isOnline ? '在线' : '离线'}</span>
         {Boolean(node.hidden) && (
           <span className="mn-private" title="对访客隐藏">
             <EyeOff size={13} />
@@ -399,7 +401,7 @@ function GenerateCommandDialog({
   useEffect(() => {
     let cancelled = false;
     if (open) {
-      setInstallOptions({ ...defaultAgentInstallOptions });
+      setInstallOptions({ ...defaultAgentInstallOptions, trafficResetDay: String(client.traffic_reset_day ?? 1) });
       setAgentToken(client.token || '');
       fetchPublicSettings()
         .then((d) => {
@@ -412,7 +414,7 @@ function GenerateCommandDialog({
     return () => {
       cancelled = true;
     };
-  }, [client.token, open]);
+  }, [client.token, client.uuid, client.traffic_reset_day, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -579,15 +581,9 @@ function GenerateCommandDialog({
                 onChange={(v) => setOption('nicExclude', v)}
                 placeholder="例如 lo,docker*,veth*"
               />
-              <FieldInput
-                label="流量重置日期"
-                value={installOptions.trafficResetDay}
-                onChange={(v) => setOption('trafficResetDay', v)}
-                type="number"
-                min={1}
-                step={1}
-                placeholder="1"
-              />
+              <div className="flex items-center gap-2 text-sm">
+                <span>流量重置日</span><strong>每月 {client.traffic_reset_day ?? 1} 日</strong>
+              </div>
             </div>
           </Flex>
 
@@ -769,6 +765,7 @@ function EditDialog({
         price: client.price ?? 0,
         currency: client.currency || '¥',
         billing_cycle: client.billing_cycle || 30,
+        traffic_reset_day: client.traffic_reset_day ?? 1,
         traffic_limit_form: createTrafficLimitFormValue(client.traffic_limit, client.traffic_limit_type),
         expired_at: toDateInputValue(client.expired_at),
         hidden: client.hidden || false,
@@ -796,6 +793,12 @@ function EditDialog({
       payload.traffic_limit = trafficLimit.traffic_limit;
       payload.traffic_limit_type = trafficLimit.traffic_limit_type;
       delete payload.traffic_limit_form;
+      const resetDay = Number(payload.traffic_reset_day);
+      if (!Number.isInteger(resetDay) || resetDay < 1 || resetDay > 31) {
+        toast.error('流量重置日须为 1 到 31 的整数');
+        return;
+      }
+      payload.traffic_reset_day = resetDay;
       if (payload.expired_at === '') payload.expired_at = null;
       const result = await apiFetch('/admin/clients/' + client.uuid + '/edit', {
         method: 'POST',
@@ -881,6 +884,9 @@ function EditDialog({
                 value={(form.traffic_limit_form as TrafficLimitFormValue) || createTrafficLimitFormValue(0, 'sum')}
                 onChange={(value) => update('traffic_limit_form', value)}
               />
+              <FieldInput label="每月流量重置日" value={String(form.traffic_reset_day ?? 1)}
+                onChange={(v) => update('traffic_reset_day', v)} type="number" step={1} min={1}
+                helper="1 至 31 日，当月没有该日时顺延到下月 1 日" />
               <Flex className="billing-switch-row" gap="3">
                 <Flex className="billing-switch-item" align="center" justify="between">
                   <Switch
@@ -1109,7 +1115,7 @@ function RotateTokenDialog({
 
 export default function AdminDashboard() {
   const apiFetch = useApi();
-  const { liveData: rawLiveData, refresh: refreshLive } = useLiveData();
+  const { liveData: rawLiveData, refresh: refreshLive, snapshotReady } = useLiveData();
   const [clients, setClients] = useState<AdminClient[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -1229,6 +1235,7 @@ export default function AdminDashboard() {
   };
 
   const sortedClients = useMemo(() => {
+    if (!snapshotReady && statusFilter !== 'all') return [];
     return sortAdminNodes(clients, liveData, {
       searchTerm: search,
       selectedGroup,
@@ -1236,7 +1243,7 @@ export default function AdminDashboard() {
       sortKey,
       sortDir,
     }) as AdminClient[];
-  }, [clients, liveData, search, selectedGroup, statusFilter, sortKey, sortDir]);
+  }, [clients, liveData, search, selectedGroup, statusFilter, sortKey, sortDir, snapshotReady]);
 
   const filtered = useMemo(() => sortedClients, [sortedClients]);
   const filteredUuids = useMemo(() => filtered.map((client) => client.uuid), [filtered]);
@@ -1353,11 +1360,11 @@ export default function AdminDashboard() {
         <div className="mn-kpis">
           <span>
             <Wifi />
-            在线 <b>{onlineCount}</b>
+            在线 <b>{snapshotReady ? onlineCount : '—'}</b>
           </span>
           <span>
             <Server />
-            离线 <b>{clients.length - onlineCount}</b>
+            离线 <b>{snapshotReady ? clients.length - onlineCount : '—'}</b>
           </span>
           <span>
             <Layers />
@@ -1376,7 +1383,7 @@ export default function AdminDashboard() {
       <section className="sig-admin-filter">
         <div className="sig-admin-toolbar">
           <div className="sig-admin-primary sig-node-tools">
-            <Box className="sig-admin-status">
+            <Box className="sig-admin-status" inert={!snapshotReady} aria-busy={!snapshotReady}>
               <GlassTabs
                 size="lg"
                 aria-label="在线状态"
@@ -1498,7 +1505,7 @@ export default function AdminDashboard() {
                     node={client}
                     selected={selectedNodes.includes(client.uuid)}
                     onSelect={toggleSelect}
-                    isOnline={onlineSet.has(client.uuid)}
+                    isOnline={snapshotReady ? onlineSet.has(client.uuid) : null}
                     dragDisabled={dragDisabled}
                     onDetail={openDetail}
                     onEdit={openEdit}

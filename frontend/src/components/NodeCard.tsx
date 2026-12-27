@@ -234,17 +234,17 @@ export default function NodeCard({ client, live, online, includeHidden = false }
   const memTotal = client.mem_total || d.ram_total || 0;
   const memPct = memTotal > 0 ? (d.ram / memTotal) * 100 : 0;
   const diskTotal = client.disk_total || d.disk_total || 0;
-  const diskPct = diskTotal > 0 ? (d.disk / diskTotal) * 100 : 0;
+  const diskPct = diskTotal > 0 && d.disk != null ? (d.disk / diskTotal) * 100 : 0;
   const totalUp = d.net_total_up || 0;
   const totalDown = d.net_total_down || 0;
   const uploadSpeed = formatBytes(d.net_out || 0);
   const downloadSpeed = formatBytes(d.net_in || 0);
   const osConfig = getOSDisplay(client.os || '');
   const trafficLimitLabel = formatTrafficLimitLabel(client.traffic_limit, client.traffic_limit_type);
-  const uptimeLabel = online && d.uptime > 0 ? formatUptime(d.uptime) : '-';
+  const uptimeLabel = online && d.uptime != null && d.uptime > 0 ? formatUptime(d.uptime) : '-';
   const uptimeFooterLabel = online ? uptimeLabel : '当前离线';
   const memDetail = `${formatBytes(d.ram)} / ${formatBytes(memTotal)}`;
-  const diskDetail = `${formatBytes(d.disk)} / ${formatBytes(diskTotal)}`;
+  const diskDetail = d.disk == null || diskTotal <= 0 ? '—' : `${formatBytes(d.disk)} / ${formatBytes(diskTotal)}`;
   const cpuDetail = formatCpuCardLabel(client.cpu_name, client.cpu_cores);
   const cpuTitle = formatCpuSpec(client.cpu_name, client.cpu_cores);
 

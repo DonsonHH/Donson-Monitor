@@ -95,6 +95,65 @@ interface WebsiteCheck {
   latency_ms: number | null;
 }
 
+type PreviousCheck = WebsiteCheck & { source_type: 'agent' | 'worker'; unversioned: boolean };
+function SiteHistory({ id, checks }: { id: number; checks: WebsiteCheck[] }) {
+  const apiFetch = useApi();
+  const [past, setPast] = useState(false);
+  const [pages, setPages] = useState<string[]>([]);
+  const [view, setView] = useState<{ checks: PreviousCheck[]; next: string | null } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  const before = pages.at(-1);
+  useEffect(() => {
+    if (!past) return;
+    const controller = new AbortController();
+    setView(null);
+    setFailed(false);
+    apiFetch(`/admin/websites/${id}/history${before ? `?before=${before}` : ''}`, { signal: controller.signal })
+      .then(data => {
+        if (!Array.isArray(data?.checks)) throw Error();
+        if (!controller.signal.aborted) setView(data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [id, apiFetch, before, past, attempt]);
+  return (
+    <section className="grid min-w-0 gap-3" aria-label="检查记录">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Text size="2" weight="medium">检查记录</Text>
+        <GlassTabs aria-label="检查记录范围" value={past ? 'past' : 'current'}
+          onValueChange={(v) => { setPages([]); setView(null); setPast(v === 'past'); }}
+          options={[{ value: 'current', label: '当前配置' }, { value: 'past', label: '过往记录' }]} />
+      </div>
+      {!past ? <WebsiteHeartbeatBar checks={checks} max={60} /> : (
+        <>
+          <Text size="1" color="gray">过往配置和未记录配置版本的检查，不计入当前可用率。</Text>
+          {failed ? <Action onClick={() => retry(n => n + 1)}>重新加载</Action> : !view ? <Loading /> : !view.checks.length ?
+            <Text size="2">暂无过往记录</Text> : (
+              <>
+                <div className="max-h-48 overflow-auto" tabIndex={0} aria-label="过往检查明细">
+                  {view.checks.map((row, n) => (
+                    <div key={`${row.checked_at}-${n}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-xs tabular-nums">
+                      <time dateTime={row.checked_at}>{new Date(row.checked_at).toLocaleString('zh-CN', { hour12: false })}</time>
+                      <span>{row.source_type === 'agent' ? '探针' : '直检'}</span>
+                      <span>{row.unversioned ? '未分版' : '旧配置'}</span>
+                      <span className="ml-auto">{row.ok ? '正常' : '失败'} · {row.latency_ms == null ? '—' : `${row.latency_ms} ms`}</span>
+                    </div>
+                  ))}
+                </div>
+                {(pages.length > 0 || view.next) && <Flex gap="2" align="center" justify="between">
+                  <Action disabled={!pages.length} onClick={() => setPages(p => p.slice(0,-1))}>较新</Action>
+                  <Text size="1">第 {pages.length + 1} 页</Text>
+                  <Action disabled={!view.next} onClick={() => { if (view.next) setPages(p => [...p,view.next!]); }}>更早</Action>
+                </Flex>}
+              </>
+            )}
+        </>
+      )}
+    </section>
+  );
+}
+
 interface ClientLite {
   uuid: string;
   name: string;
@@ -262,7 +321,7 @@ function SortableWebsiteRow({
         </Flex>
       </Table.RowHeaderCell>
       <Table.Cell className="admin-website-url-cell">
-        <a className="admin-website-url" href={monitor.url} target="_blank" rel="noopener noreferrer">
+        <a className="admin-website-url" href={monitor.url} title={monitor.url} target="_blank" rel="noopener noreferrer">
           {monitor.url}
           <ExternalLink size={12} aria-hidden="true" />
         </a>
@@ -981,10 +1040,8 @@ export default function AdminWebsites() {
       </section>
 
       <Card className="admin-node-card-panel admin-website-table-card">
-        <Flex className="admin-node-card-panel-header" justify="between" align="center" gap="2">
-          <Text size="2" weight="bold">
-            网站监控
-          </Text>
+        {(isMobile || selectedWebsites.length > 0 || filtered.length !== overview.total) && (
+        <Flex className="admin-node-card-panel-header" justify="between" align="center" gap="2" wrap="wrap">
           <Flex align="center" gap="2" wrap="wrap">
             {selectedWebsites.length > 0 && (
               <Flex className="admin-selection-inline admin-website-selection-inline" gap="2" align="center">
@@ -1007,12 +1064,11 @@ export default function AdminWebsites() {
                 </Action>
               </Flex>
             )}
-            <Text size="1" color="gray">
-              当前 {filtered.length} 个
-            </Text>
+            {filtered.length !== overview.total && <Text size="1" color="gray">匹配 {filtered.length} 个</Text>}
             {isMobile && <Checkbox label="全选" size="sm" checked={allFilteredSelected} onChange={toggleSelectAll} />}
           </Flex>
         </Flex>
+        )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={filteredIds} strategy={rectSortingStrategy}>
             {isMobile ? (
@@ -1316,7 +1372,7 @@ export default function AdminWebsites() {
                 {editMonitor?.probe_priority && (
                   <FallbackStatus site={monitors.find((m) => m.id === editMonitor.id) ?? editMonitor} />
                 )}
-                {editMonitor && <WebsiteHeartbeatBar checks={checks} max={60} />}
+                {editOpen && editMonitor && <SiteHistory key={editMonitor.id} id={editMonitor.id} checks={checks} />}
                 <Flex gap="2" justify="end" wrap="wrap">
                   <Flex gap="2">
                     <Action onClick={() => setEditOpen(false)} tone="normal">

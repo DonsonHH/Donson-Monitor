@@ -6,9 +6,14 @@ import { createReadStream } from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { isDeepStrictEqual } from 'node:util'
 const tables =
-  'clients users login_rate_limits settings themes theme_assets ping_tasks website_monitors offline_notifications expiry_notifications load_notifications records gpu_records gpu_snapshots ping_records ping_snapshots website_checks audit_logs'.split(
+  'clients users login_rate_limits settings themes theme_assets ping_tasks website_monitors offline_notifications expiry_notifications load_notifications records gpu_records gpu_snapshots ping_records ping_snapshots website_checks audit_logs notification_delivery_state probe_routes'.split(
     ' ',
   )
+const relation = (table) => {
+  if (table === 'notification_delivery_state') return 'cfm_internal.notification_delivery_state'
+  if (table === 'probe_routes') return 'monitor_local.probe_routes'
+  return 'public.' + table
+}
 const quote = (s) => '"' + s.replaceAll('"', '""') + '"'
 function check(ok, what) {
   if (!ok) throw Error('Snapshot rejected: ' + what)
@@ -19,7 +24,7 @@ async function describe(sql, table) {
  a.attidentity as identity, a.attnum=any(i.indkey) as pk
  from pg_attribute a join pg_index i on i.indrelid=a.attrelid and i.indisprimary
  where a.attnum>0 and not a.attisdropped and a.attrelid=$1::regclass order by a.attname collate "C"`,
-    ['public.' + table],
+    [relation(table)],
   )
   check(rows.length && rows.some((r) => r.pk), 'schema ' + table)
   return rows
@@ -30,8 +35,8 @@ async function scan(sql, table, shape, emit) {
     .map((c) => quote(c.name) + (['text', 'character varying'].includes(c.type) ? ' collate "C"' : ''))
   const digest = createHash('sha256')
   await sql.query(
-    'declare snapshot_cursor no scroll cursor for select to_jsonb(t)::text as line from public.' +
-      table +
+    'declare snapshot_cursor no scroll cursor for select to_jsonb(t)::text as line from ' +
+      relation(table) +
       ' as t order by ' +
       keys.join(','),
   )
@@ -93,7 +98,7 @@ async function currentMark(db) {
       const latest = timeColumns[table] ? isoTime('max(' + quote(timeColumns[table]) + ')') : 'null::text'
       return `select '${table}' as name,count(*)::bigint::text as n, ${latest} as latest, ${sequence} as seq,
     encode(sha256(convert_to(coalesce(string_agg(d,'' order by d collate "C"),''),'UTF8')),'hex') as h
-    from (select ${timeColumns[table] ? quote(timeColumns[table]) + ',' : ''}encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') as d from public.${table} t) as summary`
+    from (select ${timeColumns[table] ? quote(timeColumns[table]) + ',' : ''}encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') as d from ${relation(table)} t) as summary`
     })
     .join(' union all ')
   const { rows } = await db.query(sql)
@@ -212,15 +217,15 @@ async function reconcile(db, table, read, totals, manifest) {
   const patch = shape.filter((c) => !c.pk).map((c) => quote(c.name) + '=excluded.' + quote(c.name))
   const stageName = 'incoming_' + table
   await db.query(
-    'create temporary table ' + stageName + ' (like public.' + table + ' including indexes) on commit drop',
+    'create temporary table ' + stageName + ' (like ' + relation(table) + ' including indexes) on commit drop',
   )
   let block = await read()
   while (block.startsWith('[')) {
     await db.query(
       'insert into ' +
         stageName +
-        ' select * from jsonb_populate_recordset(null::public.' +
-        table +
+        ' select * from jsonb_populate_recordset(null::' +
+        relation(table) +
         ',$1::jsonb)',
       [block],
     )
@@ -231,8 +236,8 @@ async function reconcile(db, table, read, totals, manifest) {
   // Keys removed at source, including expired history, are reconciled only on an inactive stage.
   changed += (
     await db.query(
-      'delete from public.' +
-        table +
+      'delete from ' +
+        relation(table) +
         ' t where not exists (select from ' +
         stageName +
         ' s where ' +
@@ -242,8 +247,8 @@ async function reconcile(db, table, read, totals, manifest) {
   ).rowCount
   changed += (
     await db.query(
-      'insert into public.' +
-        table +
+      'insert into ' +
+        relation(table) +
         ' as t select * from ' +
         stageName +
         ' on conflict (' +
@@ -277,9 +282,9 @@ export async function inventory(pool) {
       const {
         rows: [row],
       } = await db.query(
-        'select pg_total_relation_size($1::regclass)::text as bytes, count(*)::text as rows from public.' +
-          table,
-        ['public.' + table],
+        'select pg_total_relation_size($1::regclass)::text as bytes, count(*)::text as rows from ' +
+          relation(table),
+        [relation(table)],
       )
       if (shape.some((c) => c.identity)) await db.query('select last_value from public.' + table + '_id_seq')
       stats[table] = row
@@ -305,9 +310,12 @@ export async function inventory(pool) {
   }
 }
 async function lockTables(db) {
-  await db.query('lock table ' + tables.map((t) => 'public.' + t).join(',') + ' in access exclusive mode')
+  await db.query('lock table ' + tables.map(relation).join(',') + ' in access exclusive mode')
 }
 async function recheck(db, manifest) {
+  const missingRoute = await db.query(`select 1 from public.website_monitors m where not exists (
+    select 1 from monitor_local.probe_routes r where r.monitor_id=m.id and r.revision=m.config_revision) limit 1`)
+  check(missingRoute.rowCount === 0, 'missing website route')
   for (const table of tables) {
     const expected = manifest[table]
     const shape = await describe(db, table)
@@ -393,6 +401,9 @@ export async function restore(pool, file, key, approval) {
     }
     const manifest = {}
     await db.query('set constraints all deferred')
+    // Only inside the locked, inactive, verified restore transaction. Preserve the source revisions exactly.
+    await db.query('alter table public.website_monitors disable trigger cfm_website_config_revision')
+    await db.query('alter table public.website_monitors disable trigger monitor_probe_route')
     for (const table of tables) {
       changed += await reconcile(db, table, read, totals, manifest)
     }
@@ -400,6 +411,8 @@ export async function restore(pool, file, key, approval) {
       isDeepStrictEqual(JSON.parse(await read()), { complete: true, totals }) && (await it.next()).done,
       'footer',
     )
+    await db.query('alter table public.website_monitors enable trigger cfm_website_config_revision')
+    await db.query('alter table public.website_monitors enable trigger monitor_probe_route')
     await db.query('set constraints all immediate')
     await recheck(db, manifest)
     if (approval) {

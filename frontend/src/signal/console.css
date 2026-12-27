@@ -1237,3 +1237,21 @@ html.dark .sig-control {
 .sig-work .general-settings-section-heading:empty {
   display: none;
 }
+
+/* Long values and descriptive labels must remain readable in a narrow settings column. */
+.mn-capacity-totals, .mn-capacity-breakdown {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));
+  gap:12px 16px;
+  margin:16px 0;
+}
+.mn-capacity-metric { min-width:0; font-size: .8125rem; line-height:1.4; }
+.mn-capacity-metric dt { color:var(--gray-11); text-wrap:balance; }
+.mn-capacity-metric dd { margin:3px 0 0; font-size:.9375rem; font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.mn-capacity-breakdown { margin:0 0 12px; }
+@media (max-width:520px) {
+  .mn-capacity-totals, .mn-capacity-breakdown { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .mn-capacity-metric { display:flex; align-items:baseline; gap:8px; justify-content:space-between; flex-wrap:wrap; }
+  .mn-capacity-metric dd { margin:0; font-size:.875rem; }
+  .sig-work .quota-estimate-card .rt-Text.rt-r-size-3 { font-size:.875rem; line-height:1.4; overflow-wrap:anywhere; }
+}

@@ -8,8 +8,9 @@ export type WebsiteMonitorsUpdateDetail = {
   reorder?: number[];
 };
 
-export function notifyWebsiteMonitorsUpdated(detail?: WebsiteMonitorsUpdateDetail | true) {
-  broadcastCrossTab(WEBSITE_MONITORS_UPDATED_EVENT, detail);
+export function notifyWebsiteMonitorsUpdated(detail?: WebsiteMonitorsUpdateDetail | true, origin: 'edit' | 'stream'='edit') {
+  if(origin==='stream') window.dispatchEvent(new CustomEvent(WEBSITE_MONITORS_UPDATED_EVENT,{detail}));
+  else broadcastCrossTab(WEBSITE_MONITORS_UPDATED_EVENT, detail);
 }
 
 export function subscribeWebsiteMonitorsUpdated(

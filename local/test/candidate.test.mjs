@@ -19,7 +19,7 @@ test('candidate shows the 24h window ending at the snapshot without remote image
  insert into website_checks(monitor_id,checked_at,ok,effective_status) values
  (1,'2020-01-02T05:00Z',true,'up'),(1,'2020-01-02T05:01Z',true,'up'),(1,'2020-01-02T05:02Z',false,'down'),
  (1,'2020-01-02T11:00Z',true,'up'),(1,'2020-01-03T01:00Z',true,'up'),
- (1,'2020-01-01T00:00Z',false,'down')`)
+ (1,'2020-01-01T00:00Z',false,'down'); update website_checks set config_revision=(select config_revision from website_monitors where id=1)`)
   const port = await freePort(),
     host = 'snapshot.example.org'
   const get = (path) =>
@@ -50,3 +50,4 @@ test('candidate shows the 24h window ending at the snapshot without remote image
   )
   assert.equal((await get('/')).headers['content-security-policy'].includes('https:'), false)
 })
+

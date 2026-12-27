@@ -71,6 +71,8 @@ test('DO public metadata omits admin fields while its admin snapshot retains aud
 async function viewerFixture() {
   const LiveDataDO = await loadLiveDataDO();
   const subject = Object.create(LiveDataDO.prototype), messages = { public: [], admin: [] };
+  subject.state = {storage:{ get:async()=>undefined }};
+  subject.adminClientMetadata = new Map();
   subject.clients = new Map();
   subject.sessions = new Map();
   subject.sessionRoles = new Map();
@@ -105,7 +107,7 @@ test('metadata-refresh filters actual public socket payloads and keeps hidden re
   assert.equal(JSON.stringify(messages.public).includes(hidden.name), false);
   assert.deepEqual(adminChanges.upsert.map(c => c.uuid), [fixture.uuid, hidden.uuid]);
   assert.equal(adminChanges.remove?.includes(hidden.uuid) || false, false);
-  assert.equal(adminChanges.upsert[0].token_last_used_ip, fixture.token_last_used_ip);
+  assert.equal(Object.hasOwn(adminChanges.upsert[0], 'token_last_used_ip'), false, 'token audit fields belong only in authenticated HTTP snapshots');
   assert.equal(adminChanges.upsert[0].remark, fixture.remark);
   for (const row of adminChanges.upsert) for (const field of ['token', 'token_hash']) assert.equal(Object.hasOwn(row, field), false);
   assert.deepEqual(detail, before);

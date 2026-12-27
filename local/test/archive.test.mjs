@@ -48,6 +48,8 @@ test('private snapshot restores complete identities, late rows, updates and dele
     select uuid,now(),'[{"device_index":0,"name":"Test GPU","mem_total":34359738368}]'::jsonb
     from clients where hidden=1;
     insert into audit_logs("user",action,detail) values ('preview','edit','测试行' || chr(10) || 'second line');
+    insert into cfm_internal.notification_delivery_state(key,event_id,status,attempts,next_attempt_at,updated_at)
+    values('website:1','test-recovery','failed',1,now(),now());
     select setval('audit_logs_id_seq', 105, true);
   `)
   const key = randomBytes(32)
@@ -63,7 +65,7 @@ test('private snapshot restores complete identities, late rows, updates and dele
   await assert.rejects(restore(target, first, randomBytes(32)))
   assert.equal(report.clients.rows, 10)
   assert.equal(report.records.rows, 2881)
-  assert.equal(Object.keys(report).length, 18)
+  assert.equal(Object.keys(report).length, 20)
   for (const [table, entry] of Object.entries(report)) assert.ok(entry.rows > 0, table)
   t.diagnostic('Nonempty tables: ' + Object.keys(report).length)
   assert.ok(!(await readFile(first)).includes('internal-only-note'))

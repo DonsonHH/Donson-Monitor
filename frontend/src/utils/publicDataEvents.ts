@@ -16,11 +16,12 @@ export type PublicDataUpdateDetail = {
   };
 };
 
-export function notifyPublicDataUpdated(detail?: PublicDataUpdateDetail) {
+export function notifyPublicDataUpdated(detail?: PublicDataUpdateDetail, origin: 'edit' | 'stream'='edit') {
   rememberDetailedUpdate(detail);
   if (detail?.clients) patchCachedPublicBootstrapClients(detail);
   else clearCachedPublicBootstrap();
-  broadcastCrossTab(PUBLIC_DATA_UPDATED_EVENT, detail);
+  if (origin==='stream') window.dispatchEvent(new CustomEvent(PUBLIC_DATA_UPDATED_EVENT,{detail}));
+  else broadcastCrossTab(PUBLIC_DATA_UPDATED_EVENT, detail);
 }
 
 function rememberDetailedUpdate(detail?: PublicDataUpdateDetail) {

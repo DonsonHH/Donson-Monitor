@@ -10,9 +10,21 @@
   "scripts": {
     "build": "node scripts/generate-migrations.mjs && npm --prefix frontend run build && npm --prefix worker run build && node local/compress.mjs",
     "preview": "node local/preview.mjs",
-    "test": "node --test --test-concurrency=4 \"frontend/src/**/*.test.mjs\" \"worker/src/**/*.test.mjs\"",
+    "test": "node --test --test-concurrency=4 \"frontend/src/**/*.test.mjs\" \"worker/src/**/*.test.mjs\" \"worker/test/**/*.test.mjs\"",
     "test:local": "node --test --test-concurrency=1 \"local/test/*.test.mjs\" local/setup.test.mjs",
     "test:agent": "cd agent && go test ./...",
+    "test:installers": "node --test --test-concurrency=2 \"agent/*.test.mjs\"",
     "package": "node local/build.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.8",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260730.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "sharp": "0.35.4",
+      "undici": "7.29.0"
+    }
   }
 }

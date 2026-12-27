@@ -1,4 +1,5 @@
 import { GlassActionButton, GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass';
+import { GlassAccordion, GlassAccordionItem, GlassAccordionTrigger, GlassAccordionContent } from '@/components/liquid-glass/glass-accordion';
 import {
   GlassDialog,
   GlassDialogContent,
@@ -21,6 +22,9 @@ import { notifyPublicDataUpdated } from '../../utils/publicDataEvents';
 import type { SettingsLayoutOutletContext } from './SettingsLayout';
 
 interface CapacityEstimate {
+  record_high_watermark_bytes?: number;
+  history_total_bytes?: number | null;
+  history_storage_usage?: { estimated_live_storage_bytes?: number | null; allocated_bytes?:number|null };
   clients: number;
   gpu_clients?: number;
   capacity_daily_view_minutes?: number;
@@ -96,7 +100,8 @@ const MIN_IDLE_UPLOAD_SEC = 60;
 const DEFAULT_VIEWER_TTL_SEC = 120;
 const DEFAULT_RECORD_PERSIST_SEC = 120;
 const DEFAULT_PING_RECORD_PERSIST_SEC = 120;
-const DEFAULT_RECORD_HIGH_WATERMARK_ROWS = 450_000;
+const DEFAULT_RECORD_HIGH_WATERMARK_ROWS = 700_000;
+const DEFAULT_RECORD_HIGH_WATERMARK_BYTES = 419_430_400;
 const DEFAULT_DAILY_VIEW_MINUTES = 60;
 const ESTIMATED_MONITOR_RECORD_BYTES = 420;
 const ESTIMATED_GPU_SNAPSHOT_BYTES = 420;
@@ -184,31 +189,11 @@ function inferPingCoveredClients(capacity: CapacityEstimate | null, clients: num
   return Math.min(clients, summedTaskTargets);
 }
 
-function EstimateMetric({
-  label,
-  value,
-  tone,
-  density = 'medium',
-}: {
-  label: string;
-  value: string;
-  tone?: 'blue' | 'green' | 'amber' | 'orange' | 'red' | 'purple';
-  density?: 'short' | 'medium' | 'long';
-}) {
+function EstimateMetric({ label, value }: { label: string; value: string }) {
   return (
-    <Flex
-      direction="column"
-      gap="1"
-      className={`quota-estimate-metric quota-estimate-metric-${density}`}
-      style={{ minWidth: 0 }}
-    >
-      <Text size="1" color="gray">
-        {label}
-      </Text>
-      <Badge variant="soft" color={tone || 'gray'} style={{ width: 'fit-content' }}>
-        {value}
-      </Badge>
-    </Flex>
+    <div className="mn-capacity-metric">
+      <dt>{label}</dt><dd>{value}</dd>
+    </div>
   );
 }
 
@@ -386,6 +371,10 @@ export default function SettingsGeneral() {
       1000,
       10_000_000,
     );
+    const bytesLimit = clampInteger(settings.record_high_watermark_bytes, Number(capacity?.record_high_watermark_bytes || DEFAULT_RECORD_HIGH_WATERMARK_BYTES), 16_777_216,549_755_813_888);
+    const measured = capacity?.history_storage_usage?.estimated_live_storage_bytes;
+    const hasHistoryBytes = typeof measured==='number' && Number.isFinite(measured) && measured >= 0;
+    const allocatedBytes = capacity?.history_storage_usage?.allocated_bytes ?? capacity?.history_total_bytes;
     const dailyViewMinutes = clampInteger(
       settings.capacity_daily_view_minutes,
       Number(capacity?.capacity_daily_view_minutes || DEFAULT_DAILY_VIEW_MINUTES),
@@ -516,6 +505,7 @@ export default function SettingsGeneral() {
       historyRowsPerDay,
       estimatedRowsRetained,
       estimatedStorageBytes,
+      bytesLimit,hasHistoryBytes,liveBytes:hasHistoryBytes?measured:0,allocatedBytes,
       highWatermarkPercent: (estimatedRowsRetained / recordHighWatermarkRows) * 100,
     };
   }, [capacity, originalSettings, settings]);
@@ -532,7 +522,9 @@ export default function SettingsGeneral() {
       record_persist_interval_sec: [3, 3600],
       ping_record_persist_interval_sec: [60, 3600],
       record_high_watermark_rows: [1000, 10000000],
+      record_high_watermark_bytes: [16777216,549755813888],
       capacity_daily_view_minutes: [0, 1440],
+      offline_confirm_rounds: [1, 10],
     };
     for (const [key, raw] of Object.entries(changedSettings)) {
       if (!(key in ranges)) continue;
@@ -736,9 +728,14 @@ export default function SettingsGeneral() {
                 )}
                 onChange={(value) => updateSetting('record_high_watermark_rows', value)}
                 type="number"
-                placeholder="450000"
+                placeholder="700000"
                 width="100%"
               />
+              <SettingInput
+                label="历史存储上限（字节）"
+                description={`当前上限 ${formatBytes(derived.bytesLimit)}，按有效数据占用判断`}
+                value={getSettingValue(settings,'record_high_watermark_bytes',String(derived.bytesLimit))}
+                onChange={value=>updateSetting('record_high_watermark_bytes',value)} type="number" width="100%" />
               <SettingInput
                 label="空闲上传间隔（秒）"
                 description="无人查看时批量上传，至少 60 秒"
@@ -747,6 +744,13 @@ export default function SettingsGeneral() {
                 type="number"
                 placeholder="120"
                 width="100%"
+              />
+              <SettingInput
+                label="离线确认轮数"
+                description="连续 1 至 10 轮离线后告警"
+                value={getSettingValue(settings, 'offline_confirm_rounds', '3')}
+                onChange={(value) => updateSetting('offline_confirm_rounds', value)}
+                type="number" width="100%"
               />
               <SettingInput
                 label="连接保活时长（秒）"
@@ -803,121 +807,52 @@ export default function SettingsGeneral() {
                 <>
                   <div className="quota-estimate-bar-grid">
                     <QuotaBar
-                      label="历史高水位"
+                      label="历史存储"
+                      value={`${derived.hasHistoryBytes?formatBytes(derived.liveBytes):'—'} / ${formatBytes(derived.bytesLimit)}`}
+                      percent={derived.hasHistoryBytes ? derived.liveBytes / derived.bytesLimit * 100 : 0}
+                      caption={derived.hasHistoryBytes ? (derived.allocatedBytes == null ? '有效数据占用估计值' : `磁盘已分配 ${formatBytes(derived.allocatedBytes)}，含可复用空间`) : '未能读取有效数据占用'}
+                      icon={<Database size={15} />}
+                    />
+                    <QuotaBar
+                      label="预计保留行数"
                       value={`${formatInteger(derived.estimatedRowsRetained)} / ${formatInteger(derived.recordHighWatermarkRows)}`}
                       percent={derived.highWatermarkPercent}
-                      caption="接近高水位会暂停历史写入，实时展示继续工作"
+                      caption="达到上限时暂停写入，实时数据继续更新"
                       icon={<HardDrive size={15} />}
                     />
                   </div>
-                  <div className="quota-estimate-metric-grid">
-                    <div className="quota-estimate-metric-column quota-estimate-metric-column-short">
-                      <EstimateMetric label="节点数" value={formatInteger(derived.clients)} density="short" />
-                      <EstimateMetric label="GPU 节点" value={formatInteger(derived.gpuClients)} density="short" />
-                      <EstimateMetric
-                        label="历史行/天"
-                        value={formatInteger(derived.historyRowsPerDay)}
-                        tone="green"
-                        density="short"
-                      />
-                      <EstimateMetric
-                        label="监控行/天"
-                        value={formatInteger(derived.monitorWritesPerDay)}
-                        tone="green"
-                        density="short"
-                      />
-                      <EstimateMetric
-                        label={derived.cappedRowCounts ? '计数下限' : '实际行数'}
-                        value={
-                          derived.hasActualRowCounts
-                            ? `${derived.cappedRowCounts ? '>=' : ''}${formatInteger(derived.actualRows)}`
-                            : '未刷新'
-                        }
-                        tone={derived.cappedRowCounts ? 'amber' : derived.hasActualRowCounts ? 'green' : 'blue'}
-                        density="short"
-                      />
-                      <EstimateMetric label="保留时间" value={`${derived.retentionHours} 小时`} density="short" />
-                      <EstimateMetric
-                        label="Ping 间隔"
-                        value={`${derived.pingRecordPersistIntervalSec} 秒`}
-                        density="short"
-                      />
-                    </div>
-                    <div className="quota-estimate-metric-column quota-estimate-metric-column-medium">
-                      <EstimateMetric label="每日观看时间" value={`${derived.dailyViewMinutes} 分钟`} tone="blue" />
-                      <EstimateMetric label="GPU 快照/天" value={formatInteger(derived.gpuWritesPerDay)} tone="green" />
-                      <EstimateMetric
-                        label="Ping 快照/天"
-                        value={formatInteger(derived.pingWritesPerDay)}
-                        tone="green"
-                      />
-                      <EstimateMetric
-                        label="容量检查/天"
-                        value={`${formatInteger(derived.capacityCountChecksPerDay)} 次`}
-                        tone="purple"
-                      />
-                      <EstimateMetric
-                        label="预计保留行数"
-                        value={formatInteger(derived.estimatedRowsRetained)}
-                        tone="purple"
-                      />
-                      <EstimateMetric
-                        label="历史高水位"
-                        value={`${formatInteger(derived.recordHighWatermarkRows)} 行`}
-                        tone={getPercentTone(derived.highWatermarkPercent) === 'red' ? 'red' : 'blue'}
-                      />
-                      <EstimateMetric
-                        label="过期待清理"
-                        value={derived.hasExpiredRowCounts ? formatInteger(derived.expiredBacklogRows) : '未刷新'}
-                        tone={derived.hasExpiredRowCounts && derived.expiredBacklogRows > 0 ? 'amber' : 'green'}
-                      />
-                    </div>
-                    <div className="quota-estimate-metric-column quota-estimate-metric-column-long">
-                      <EstimateMetric
-                        label="Agent 任务拉取/天"
-                        value={formatInteger(derived.agentPingTaskPullsPerDay)}
-                        tone="blue"
-                        density="long"
-                      />
-                      <EstimateMetric
-                        label="Ping 结果上报/天"
-                        value={formatInteger(derived.pingResultReportsPerDay)}
-                        tone="blue"
-                        density="long"
-                      />
-                      <EstimateMetric
-                        label="基础信息上报/天"
-                        value={formatInteger(derived.agentBasicInfoReportsPerDay)}
-                        tone="blue"
-                        density="long"
-                      />
-                      <EstimateMetric
-                        label="WebSocket 连接/天"
-                        value={formatInteger(derived.agentWebsocketConnectsPerDay)}
-                        tone="blue"
-                        density="long"
-                      />
-                      <EstimateMetric
-                        label="历史写入间隔"
-                        value={`${derived.recordPersistIntervalSec} 秒`}
-                        density="long"
-                      />
-                      <EstimateMetric
-                        label="空闲上传间隔"
-                        value={`${derived.idleUploadIntervalSec} 秒`}
-                        density="long"
-                      />
-                    </div>
-                  </div>
-                  <Text size="1" color="gray" style={{ display: 'block', marginTop: 8 }}>
-                    历史行数由采样间隔和保留时间决定。
-                    {capacity?.row_counts_checked_at
-                      ? ` 行数刷新于 ${new Date(capacity.row_counts_checked_at).toLocaleString('zh-CN')}。`
-                      : ''}
-                    {derived.cappedRowCounts && capacity?.row_counts_limit
-                      ? ` 单表计数达到 ${formatInteger(capacity.row_counts_limit)} 后停止，显示为下限。`
-                      : ''}
-                  </Text>
+                  <dl className="mn-capacity-totals">
+                    <EstimateMetric label={derived.cappedRowCounts ? '实际行数下限' : '实际行数'}
+                      value={derived.hasActualRowCounts ? formatInteger(derived.actualRows) : '未刷新'} />
+                    <EstimateMetric label="待清理行数"
+                      value={derived.hasExpiredRowCounts ? formatInteger(derived.expiredBacklogRows) : '未刷新'} />
+                    <EstimateMetric label="预计每天新增" value={`${formatInteger(derived.historyRowsPerDay)} 行`} />
+                  </dl>
+                  {capacity.row_counts_checked_at && (
+                    <Text size="1" color="gray" className="mb-2 block">
+                      更新于 {new Date(capacity.row_counts_checked_at).toLocaleString('zh-CN')}
+                      {derived.cappedRowCounts && capacity.row_counts_limit
+                        ? `，单表达到 ${formatInteger(capacity.row_counts_limit)} 行后停止计数` : ''}
+                    </Text>
+                  )}
+                  <GlassAccordion collapsible variant="tiles">
+                    <GlassAccordionItem value="daily">
+                      <GlassAccordionTrigger>每日估算明细</GlassAccordionTrigger>
+                      <GlassAccordionContent>
+                        <dl className="mn-capacity-breakdown">
+                          <EstimateMetric label="监控记录" value={`${formatInteger(derived.monitorWritesPerDay)} 行`} />
+                          <EstimateMetric label="GPU 快照" value={formatInteger(derived.gpuWritesPerDay)} />
+                          <EstimateMetric label="Ping 快照" value={formatInteger(derived.pingWritesPerDay)} />
+                          <EstimateMetric label="容量检查" value={formatInteger(derived.capacityCountChecksPerDay)} />
+                          <EstimateMetric label="探针拉取任务" value={formatInteger(derived.agentPingTaskPullsPerDay)} />
+                          <EstimateMetric label="Ping 结果上报" value={formatInteger(derived.pingResultReportsPerDay)} />
+                          <EstimateMetric label="基础信息上报" value={formatInteger(derived.agentBasicInfoReportsPerDay)} />
+                          <EstimateMetric label="WebSocket 连接" value={formatInteger(derived.agentWebsocketConnectsPerDay)} />
+                        </dl>
+                        <Text size="1" color="gray">按 {formatInteger(derived.clients)} 个节点估算，其中 {formatInteger(derived.gpuClients)} 个有 GPU。</Text>
+                      </GlassAccordionContent>
+                    </GlassAccordionItem>
+                  </GlassAccordion>
                 </>
               )}
             </Box>

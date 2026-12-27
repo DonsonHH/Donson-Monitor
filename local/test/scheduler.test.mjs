@@ -57,10 +57,12 @@ test('a fresh remote recovery is reconciled once even when no local website chec
   }))
   await pool.query(`insert into website_monitors(name,url,agent_probe_mode,agent_probe_status_enabled,interval_sec,grace_period_sec,status,last_notified_at,last_checked_at)
   values ('Recovery','https://check-1.example.org','country_auto',true,120,90,'down',now()-interval '3 minutes',now())`)
+  await pool.query("update settings set value='none' where key='notification_method'")
   const rpc = await rpcFor(pool, scope)
   await rpc('cfm_record_website_check', {
     input_check: {
       monitor_id: 1,
+      config_revision:(await rpc('cfm_website_monitor',{input_id:1})).config_revision,
       ok: true,
       source_type: 'agent',
       checked_at: new Date().toISOString(),

@@ -29,7 +29,7 @@ const match = `m.enabled and m.agent_probe_status_enabled and m.agent_probe_mode
  and encode(sha256(convert_to(m.url,'UTF8')),'hex') = policy.sha256`
 // Respect the existing success window across several remote probes. Time comes from the local database.
 const inspected = `with matched as (
- select m.id,m.interval_sec,m.grace_period_sec,now() as as_of,
+ select m.id,m.config_revision,m.interval_sec,m.grace_period_sec,now() as as_of,
    greatest(m.interval_sec+30,m.grace_period_sec,180)*interval '1 second' as freshness
  from public.website_monitors m join jsonb_to_recordset($1::jsonb) as policy(id bigint,sha256 text) using(id)
  where ${match} and m.id=any($2::bigint[])
@@ -40,12 +40,12 @@ const inspected = `with matched as (
  from matched m
  left join lateral (
    select w.checked_at,w.ok,w.status_code,w.raw_status_code,w.latency_ms from public.website_checks w
-   where w.monitor_id=m.id and w.source_type='agent' and w.checked_at<=m.as_of+interval '5 seconds'
+   where w.monitor_id=m.id and w.config_revision=m.config_revision and w.source_type='agent' and w.checked_at<=m.as_of+interval '5 seconds'
    order by (w.ok and w.checked_at>m.as_of-m.freshness) desc,w.checked_at desc,w.id desc limit 1
  ) a on true
  left join lateral (
    select w.checked_at,w.ok,w.latency_ms from public.website_checks w
-   where w.monitor_id=m.id and w.source_type='worker' and w.checked_at<=m.as_of+interval '5 seconds'
+   where w.monitor_id=m.id and w.config_revision=m.config_revision and w.source_type='worker' and w.checked_at<=m.as_of+interval '5 seconds'
    order by w.checked_at desc,w.id desc limit 1
  ) f on true
 )
@@ -80,13 +80,13 @@ async function remoteHistory(db, ids, limit, hours) {
   if (hours === null) {
     // A detail request needs only the latest rows. Keep ordering deterministic on tied timestamps.
     const { rows } = await db.query(
-      `select m.id,coalesce(jsonb_agg(to_jsonb(c)-'id' order by c.checked_at desc,c.id desc)
+      `select m.id::int as id,coalesce(jsonb_agg(to_jsonb(c)-'id' order by c.checked_at desc,c.id desc)
        filter (where c.id is not null),'[]'::jsonb) as checks
-      from unnest($1::integer[]) m(id) left join lateral (
+      from public.website_monitors m left join lateral (
         select w.id,w.checked_at,w.ok,w.effective_status,w.effective_reason,w.status_code,w.raw_status_code,w.latency_ms,w.source_type
-        from public.website_checks w where w.monitor_id=m.id and w.source_type='agent' and w.checked_at<=now()+interval '5 seconds'
+        from public.website_checks w where w.monitor_id=m.id and w.config_revision=m.config_revision and w.source_type='agent' and w.checked_at<=now()+interval '5 seconds'
         order by w.checked_at desc,w.id desc limit $2::integer
-      ) c on true group by m.id`,
+      ) c on true where m.id=any($1::integer[]) group by m.id`,
       [ids, limit],
     )
     return new Map(rows.map((row) => [row.id, row.checks]))
@@ -102,7 +102,7 @@ async function remoteHistory(db, ids, limit, hours) {
       w.effective_reason,w.status_code,w.raw_status_code,w.latency_ms,w.source_type,
       case when $3::int is null then w.id
        else floor(extract(epoch from (now()-w.checked_at))/greatest(60,floor($3::numeric*3600/$2::int)))::bigint end as bucket
-    from public.website_checks w where w.monitor_id=any($1::bigint[]) and w.source_type='agent'
+    from public.website_checks w join public.website_monitors active on active.id=w.monitor_id and active.config_revision=w.config_revision where w.monitor_id=any($1::bigint[]) and w.source_type='agent'
      and w.checked_at<=now()+interval '5 seconds'
      and w.checked_at>=now()-$3::int*interval '1 hour'
     order by w.monitor_id,bucket,w.checked_at desc,w.id desc
@@ -119,7 +119,7 @@ async function record(db, check, scope, original) {
   await db.query('begin')
   try {
     const locked = await db.query(
-      `select m.id from public.website_monitors m
+      `select m.id,m.config_revision from public.website_monitors m
     join jsonb_to_recordset($1::jsonb) as policy(id bigint,sha256 text) using(id)
     where m.id=$2 and ${match} for update of m`,
       [scope, id],
@@ -129,12 +129,20 @@ async function record(db, check, scope, original) {
       await db.query('commit')
       return result
     }
+    if(!check.config_revision || locked.rows[0].config_revision !== check.config_revision){
+      await db.query('rollback'); return null
+    }
     const source = check.source_type ?? 'worker'
     if (!['agent', 'worker'].includes(source) || typeof check.ok !== 'boolean') throw Error('Invalid check')
-    await db.query(
+    // The main and fallback histories have independent clocks. A late fallback must never
+    // suppress a valid remote result, and no task may update another configuration generation.
+    const inserted = await db.query(
       `insert into public.website_checks (
-   monitor_id,checked_at,ok,effective_status,effective_reason,status_code,raw_status_code,latency_ms,error,source_type,source_client)
-   values($1,coalesce($2::timestamptz,now()),$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+   monitor_id,checked_at,ok,effective_status,effective_reason,status_code,raw_status_code,latency_ms,error,source_type,source_client,config_revision)
+   select $1,coalesce($2::timestamptz,now()),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::uuid
+   where not exists (select 1 from public.website_checks older
+     where older.monitor_id=$1 and older.config_revision=$12::uuid and older.source_type=$10
+      and older.source_client is not distinct from $11 and older.checked_at>=coalesce($2::timestamptz,now()))`,
       [
         id,
         check.checked_at,
@@ -147,8 +155,10 @@ async function record(db, check, scope, original) {
         check.error,
         source,
         source === 'agent' ? check.source_client : null,
+        check.config_revision,
       ],
     )
+    if(!inserted.rowCount){await db.query('rollback');return null}
     const state = (await observe(db, scope, [id])).get(id)
     if (!state) throw Error('Priority scope changed')
     // Local errors have a separate timeline. They never create or clear a primary outage.
@@ -229,3 +239,4 @@ export function websiteRpc(pool, entries, call) {
     return Array.isArray(result) ? enriched : enriched[0]
   }
 }
+
