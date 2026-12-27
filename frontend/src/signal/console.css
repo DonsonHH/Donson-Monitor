@@ -1,0 +1,1239 @@
+/* The application owns layout and text. Optical surfaces and their animation belong to the kit. */
+.sig-control {
+  --panel-pad: clamp(16px, 1.5vw, 24px);
+  --paper: #e9f0fb;
+  --surface: #fcfdff;
+  --ink: #182c49;
+  --dim: #526783;
+  --teal: #027660;
+  --line: #dde7f3;
+  --hair: #d8e3f0;
+  --sky-wash:
+    radial-gradient(ellipse at 2% 30%, #c7e6fa, transparent 55%),
+    radial-gradient(ellipse at 84% -4%, #d5d9ff, transparent 58%), linear-gradient(160deg, #e7f1fd, #e2edf9);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+html.dark .sig-control {
+  --surface: #101c2c;
+  --paper: #0c1726;
+  --ink: #f0f5ff;
+  --dim: #aabbd0;
+  --line: #263a54;
+  --hair: #304762;
+  --sky-wash:
+    radial-gradient(ellipse at 4% 16%, #143b4b, transparent 50%),
+    radial-gradient(ellipse at 90% 0, #212f5c, transparent 58%), linear-gradient(#101d31, #091220);
+}
+.sig-control .sig-header > div,
+.sig-control .sig-console {
+  max-width: 1616px;
+  width: calc(100% - clamp(32px, 4vw, 72px));
+}
+.sig-control .sig-console {
+  gap: 16px;
+  grid-template-columns: clamp(180px, 15vw, 216px) minmax(0, 1fr);
+}
+.sig-control .sig-console > .mn-rail,
+.sig-control .sig-work {
+  border: 1px solid color-mix(in srgb, var(--surface) 75%, var(--hair));
+  border-radius: 24px;
+  box-shadow: 0 8px 28px #284a7410;
+  scrollbar-gutter: stable;
+}
+.sig-control .sig-console > .mn-rail {
+  background: linear-gradient(
+    164deg,
+    color-mix(in srgb, var(--surface) 86%, transparent),
+    color-mix(in srgb, var(--surface) 48%, transparent)
+  );
+  padding: 16px 12px;
+  scrollbar-gutter: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mn-rail nav {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--dim) 17%, transparent);
+}
+.sig-control .sig-work {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 90%, transparent), var(--surface) 74%);
+  container-type: inline-size;
+  container-name: workspace;
+}
+.sig-control :is(.mn-page-head, .admin-parent-title-row, .admin-page-title-row) {
+  color: var(--ink);
+}
+.mn-heading,
+.mn-page-head,
+.mn-kpis,
+.mn-kpis > span,
+.mn-section-top,
+.mn-pick,
+.mn-up,
+.mn-idle,
+.mn-private,
+.mn-node-identity,
+.mn-retry {
+  display: flex;
+  align-items: center;
+}
+.mn-heading {
+  gap: 10px;
+}
+.mn-heading h1,
+.sig-work .admin-parent-title-row > :first-child > :is(.rt-Heading, .rt-Text:first-of-type) {
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+}
+.mn-heading > span {
+  color: var(--dim);
+  font-size: 15px;
+}
+.mn-page-head,
+.mn-section-top,
+.mn-retry {
+  gap: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.mn-page-head {
+  padding: 2px 0 6px;
+}
+.mn-kpis {
+  gap: clamp(14px, 2vw, 32px);
+  color: var(--dim);
+}
+.mn-kpis > span {
+  gap: 6px;
+  font-size: 13px;
+}
+.mn-kpis svg {
+  width: 16px;
+  height: 16px;
+}
+.mn-kpis > span:first-child svg {
+  color: var(--teal);
+}
+.mn-kpis b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 620;
+  margin-left: 2px;
+}
+.sig-control .sig-work .sig-admin-filter {
+  border-radius: 24px;
+  padding: 12px;
+  background: linear-gradient(118deg, #76bce528, #9b99f322);
+  margin: 0;
+  border: 1px solid var(--hair);
+}
+.sig-control .sig-work .sig-admin-primary {
+  gap: 12px 16px;
+}
+.sig-control .sig-work .sig-admin-query {
+  flex: 1 1 240px;
+  max-width: 560px;
+}
+.sig-control .sig-work .sig-admin-primary .sig-admin-sort {
+  margin-left: 0;
+}
+.mn-filter-menu {
+  max-width: min(180px, 100%);
+}
+.mn-nodes {
+  min-width: 0;
+  container-type: inline-size;
+  container-name: nodelist;
+  --node-grid: 52px minmax(130px, 1.05fr) minmax(56px, 0.52fr) minmax(135px, 1.1fr) minmax(126px, 1fr)
+    minmax(112px, 0.8fr) 180px;
+}
+.mn-node-head,
+.sig-work .mn-node.admin-node-card {
+  display: grid;
+  grid-template-columns: var(--node-grid);
+  align-items: center;
+  gap: 0 14px;
+  padding: 12px 10px;
+  min-width: 0;
+}
+.mn-node-head {
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 540;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--hair);
+}
+.mn-node-head > :first-child {
+  justify-self: end;
+  margin-right: 1px;
+}
+.mn-node-head > :last-child {
+  text-align: center;
+}
+.sig-work .mn-node.admin-node-card {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  container-type: normal;
+  min-height: 72px;
+  transition: background-color 0.15s;
+  overflow: visible;
+  opacity: 1;
+}
+.sig-work .mn-node.admin-node-card:hover,
+.sig-work .mn-node.admin-node-card.is-selected {
+  background: color-mix(in srgb, #70aaff 9%, transparent);
+  outline: none;
+}
+.mn-node > * {
+  min-width: 0;
+}
+.mn-pick {
+  gap: 8px;
+  justify-content: space-between;
+}
+.mn-grip {
+  cursor: grab;
+  color: var(--dim);
+  touch-action: none;
+  padding: 5px 2px;
+}
+.mn-grip:disabled {
+  cursor: default;
+  color: var(--hair);
+}
+.sig-work .mn-node .mn-node-identity {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+  padding: 0;
+  white-space: nowrap;
+}
+.mn-node-identity > span,
+.mn-node-identity strong,
+.mn-node-system > span,
+.mn-node small,
+.mn-node-address .admin-ip-value {
+  min-width: 0;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mn-node-identity strong {
+  font-size: 15px;
+  font-weight: 630;
+  line-height: 1.45;
+}
+.mn-node small {
+  font-size: 12px;
+  font-weight: 420;
+  color: var(--dim);
+  line-height: 1.5;
+  margin-top: 3px;
+}
+.mn-node-presence {
+  display: grid;
+  gap: 2px;
+}
+.mn-up,
+.mn-idle,
+.mn-private {
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mn-up {
+  color: var(--teal);
+}
+.mn-idle,
+.mn-private,
+.mn-none,
+.mn-context {
+  color: var(--dim);
+}
+.mn-none {
+  font-size: 12px;
+}
+.mn-private {
+  font-size: 11px;
+}
+.mn-up:before,
+.mn-idle:before {
+  content: '';
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: #11ae87;
+}
+.mn-idle:before {
+  background: #9eb1c9;
+}
+.mn-node-system,
+.mn-node-address,
+.mn-node-cost {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mn-node-cost > .rt-Flex {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.mn-node-address .admin-ip-line {
+  min-width: 0;
+  justify-content: space-between;
+}
+.mn-node-commands {
+  display: flex;
+  justify-content: flex-end;
+}
+.mn-node-head,
+.mn-node,
+.mn-node-commands {
+  max-width: 100%;
+}
+.mn-form-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8193b859 transparent;
+  min-width: 0;
+  padding: 4px 4px 2px;
+  overflow-wrap: anywhere;
+}
+.mn-form-scroll :is(label, .rt-Box, .rt-Grid, .rt-Flex, .mn-field, .mn-choice) {
+  min-width: 0;
+  max-width: 100%;
+}
+.mn-form-scroll
+  :is(
+    .admin-node-dialog-scroll,
+    .admin-website-dialog-scroll,
+    .admin-command-options-scroll,
+    .rt-Flex[style*='overflow']
+  ) {
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+.mn-form-scroll .rt-Flex:has(> button),
+.mn-form-scroll .rt-Flex:has(> .mn-field),
+.mn-section-body .rt-Flex:has(> button) {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mn-form-scroll .rt-Flex:has(> button:last-child) {
+  margin-top: 12px;
+}
+.mn-form-scroll .rt-Grid {
+  align-items: start;
+}
+.mn-form-scroll label:has(> .mn-field),
+.mn-form-scroll label:has(> .mn-choice),
+.mn-form-scroll label:has(> textarea),
+.sig-work label:has(> .mn-field) {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.mn-form-scroll textarea,
+.mn-section textarea,
+.mn-tab-body textarea {
+  border: 1px solid #7393b63f;
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  resize: vertical;
+  display: block;
+  padding: 10px 14px;
+  color: inherit;
+  border-radius: 16px;
+  background: #8495be12;
+  font-size: 14px;
+}
+.mn-field,
+.mn-choice {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.mn-field > label:not(.sr-only),
+.mn-label {
+  font-weight: 550;
+  font-size: 14px;
+  color: inherit;
+}
+.mn-form-scroll
+  :is(.billing-price-grid, .billing-schedule-grid, .install-options-grid, .traffic-limit-controls) {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px !important;
+  align-items: end;
+}
+.mn-form-scroll .billing-price-helper {
+  grid-column: 1/-1;
+}
+.mn-form-scroll .traffic-limit-controls > * {
+  width: auto !important;
+  min-width: 0 !important;
+}
+.mn-form-scroll .admin-command-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 140px;
+  margin: 14px 0;
+}
+.mn-form-scroll .sig-expiry-controls {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mn-form-scroll .sig-expiry-controls > button {
+  max-width: 100%;
+}
+.mn-form-scroll .admin-node-edit-form {
+  gap: 14px;
+}
+.mn-form-scroll .billing-switch-row {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.mn-form-scroll :is(.admin-website-dialog-scroll, .admin-node-dialog-scroll) {
+  min-width: 0;
+}
+.mn-form-scroll .admin-website-compact-grid {
+  gap: 12px !important;
+}
+.mn-form-scroll .admin-command-options-scroll {
+  margin-top: 14px;
+}
+.mn-form-scroll .admin-theme-css-guide pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mn-tabs {
+  overflow-clip-margin: 20px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  padding: 3px 0;
+  flex-shrink: 0;
+}
+.mn-section {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--hair);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}
+.mn-section h2 {
+  font-size: 16px;
+  font-weight: 630;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+.mn-section-top {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.mn-section-top p,
+.mn-context {
+  font-size: 13px;
+  color: var(--dim);
+  margin-top: 3px;
+}
+.mn-section-body {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 16px;
+  min-width: 0;
+}
+.mn-site-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+  align-items: end;
+}
+.mn-site-fields > .mn-field {
+  width: 100% !important;
+}
+.mn-site-fields > .mn-field:last-child {
+  grid-column: 1/-1;
+}
+.sig-work .mn-section .general-settings-input-grid {
+  gap: 16px;
+}
+.sig-work .mn-section .general-settings-input-grid .mn-field {
+  align-self: stretch;
+  grid-template-rows: auto 1fr auto;
+}
+.mn-section .notification-channel-controls {
+  gap: 12px;
+}
+.mn-section .notification-method-select {
+  min-width: 180px;
+}
+.sig-work .admin-theme-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+}
+.sig-work .admin-theme-card {
+  min-width: 0;
+}
+.sig-control .sig-work .audit-filter-top-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(160px, 224px) minmax(140px, 170px) auto;
+  gap: 12px;
+  align-items: center;
+}
+.sig-control .sig-work .audit-filter-top-row > * {
+  width: auto;
+  min-width: 0;
+}
+.sig-work .audit-log-table-card {
+  min-width: 0;
+}
+.sig-work .notification-client-toolbar {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sig-work .admin-account-card {
+  max-width: 820px;
+}
+.sig-work .mn-section-body .notification-email-connection-grid,
+.sig-work .mn-section-body .notification-email-identity-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.sig-work .notification-config-table td .rt-Flex:has(> button) {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mn-retry {
+  font-size: 14px;
+  color: var(--dim);
+}
+@container workspace (max-width:930px) {
+  .sig-work .sig-admin-primary.sig-node-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+  .sig-control .sig-work .audit-filter-top-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sig-control .sig-work .audit-filter-search {
+    grid-column: 1/-1;
+  }
+  .sig-control .sig-work .audit-filter-result-row {
+    grid-column: 1/-1;
+  }
+  .sig-work .general-settings-workspace {
+    grid-template-columns: 1fr !important;
+  }
+  .mn-page-head .mn-kpis {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+}
+@container nodelist (max-width:975px) {
+  .mn-node-list {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(335px, 100%), 1fr));
+  }
+  .sig-work .mn-node.admin-node-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    background: color-mix(in srgb, var(--surface) 75%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px;
+  }
+  .mn-node-head {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+    border-bottom: none;
+  }
+  .mn-node-head > span:not(:nth-child(2)) {
+    display: none;
+  }
+  .mn-node-head > .sig-select-item {
+    order: 2;
+  }
+  .mn-node-head > .sig-select-item label {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+  .mn-node-address,
+  .mn-node-system,
+  .mn-node-cost {
+    grid-column: 1/-1;
+  }
+  .mn-node-address:not(:has(.admin-ip-line)),
+  .mn-node-cost:has(.mn-none) {
+    display: none;
+  }
+  .mn-node-commands {
+    grid-column: 1/-1;
+    justify-content: flex-end;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .mn-node-system {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mn-node-system small {
+    margin: 0;
+  }
+  .mn-pick {
+    flex-direction: column-reverse;
+    gap: 0;
+  }
+  .mn-node-presence {
+    justify-items: end;
+  }
+}
+@container workspace (max-width:760px) {
+  .mn-site-fields {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .mn-section {
+    padding: 14px;
+  }
+  .sig-work .mn-section .general-settings-input-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .sig-work .mn-section .general-settings-input-grid > .mn-field {
+    grid-template-rows: auto;
+  }
+}
+@container workspace (max-width:520px) {
+  .mn-heading h1 {
+    font-size: 20px;
+  }
+  .mn-page-head {
+    gap: 12px;
+  }
+  .mn-kpis > span {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .mn-kpis b {
+    font-size: 14px;
+  }
+  .mn-kpis svg {
+    display: none;
+  }
+  .sig-control .sig-work .sig-admin-primary {
+    gap: 12px 8px;
+  }
+  .sig-control .sig-work .sig-admin-query {
+    max-width: none;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .mn-filter-menu {
+    max-width: 100%;
+  }
+  .sig-work .admin-account-card {
+    width: 100%;
+  }
+  .sig-work .mn-section {
+    padding: 12px;
+  }
+  .sig-work .admin-settings-page,
+  .sig-work .admin-notifications-page {
+    min-width: 0;
+  }
+  .sig-control .sig-work .audit-filter-top-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 780px) {
+  .sig-control .sig-header > div,
+  .sig-control .sig-console {
+    width: calc(100% - 20px);
+  }
+  .sig-control .sig-console {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+  }
+  .sig-control .sig-work {
+    grid-row: 1;
+    border-radius: 20px;
+    scrollbar-gutter: auto;
+  }
+  .sig-control .sig-console > .mn-rail {
+    display: none;
+  }
+  .sig-control .sig-work .mn-section {
+    padding: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .mn-form-scroll
+    :is(.billing-schedule-grid, .install-options-grid, .traffic-limit-controls, .admin-website-compact-grid) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .mn-form-scroll .billing-price-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .mn-form-scroll .rt-Flex:has(> label) {
+    flex-wrap: wrap;
+  }
+  .mn-form-scroll .rt-Flex > label {
+    flex-basis: 100% !important;
+  }
+  .mn-form-scroll .rt-Flex:has(> button) {
+    gap: 10px !important;
+    flex-wrap: wrap !important;
+  }
+  .mn-dialog .mn-form-scroll button,
+  .mn-form-scroll pre {
+    max-width: 100%;
+  }
+}
+.sig-control .sig-admin-find {
+  max-width: 342px;
+}
+.sig-control .sig-work {
+  overflow-x: hidden;
+}
+.sig-control .sig-work .mn-node.admin-node-card {
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  height: auto;
+}
+.sig-control .sig-work .mn-node.admin-node-card:is(:hover, .is-selected) {
+  background: color-mix(in srgb, #71acff 10%, transparent) !important;
+}
+.sig-control .sig-work .mn-node.admin-node-card.is-dragging {
+  background: var(--surface) !important;
+  box-shadow: 0 12px 30px #1725541c;
+}
+.mn-form-scroll .billing-price-grid > * {
+  min-width: 0 !important;
+  width: auto !important;
+}
+.mn-form-scroll .billing-price-grid label {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mn-form-scroll :is(.billing-price-grid, .billing-schedule-grid, .traffic-limit-editor) .mn-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mn-form-scroll :is(.admin-node-dialog-scroll, .admin-website-dialog-scroll, .admin-command-options-scroll) {
+  height: auto !important;
+  max-height: unset !important;
+  flex: none !important;
+  overflow: visible !important;
+}
+.mn-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mn-choice {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mn-form-scroll .mn-field input {
+  min-width: 0;
+}
+.mn-form-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mn-form-scroll > * {
+  flex-shrink: 0;
+}
+.mn-form-scroll .rt-Flex:has(> label) {
+  min-width: 0;
+}
+.mn-form-scroll .rt-Flex > label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mn-form-scroll .admin-node-edit-form {
+  min-height: 0;
+}
+.mn-form-scroll .admin-theme-config-field {
+  max-width: 100%;
+}
+.mn-form-scroll .admin-theme-snippet-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mn-form-scroll .admin-theme-css-guide pre {
+  max-width: 100%;
+  width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mn-form-scroll .admin-command-code {
+  padding: 12px;
+  border-radius: 15px;
+  line-height: 1.55;
+  background: #13213b;
+  color: #e7f1ff;
+  font-size: 12px;
+}
+.mn-targets {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+}
+.mn-targets legend {
+  font-size: 14px;
+  margin-bottom: 8px;
+  font-weight: 550;
+}
+.sig-work .admin-theme-card .admin-theme-actions {
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-start;
+}
+.sig-work .admin-theme-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+}
+.sig-work .mn-section .rt-Flex,
+.sig-work .mn-section .rt-Box {
+  min-width: 0;
+}
+.sig-work .mn-section .mn-field {
+  max-width: 100%;
+}
+.mn-form-scroll .rt-Flex:has(.mn-field) {
+  max-width: 100%;
+}
+.mn-notification-list {
+  min-width: 0;
+}
+.mn-tab-body,
+.mn-notification-list > * {
+  min-width: 0;
+}
+.sig-control .sig-work .admin-notifications-page .notification-config-table {
+  width: 100%;
+  min-width: 0;
+}
+.sig-control .sig-work .admin-notifications-page .notification-config-table :is(th, td) {
+  white-space: normal;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sig-control .sig-work .admin-notifications-page .notification-config-table td:nth-child(2) > .rt-Text {
+  display: block;
+  margin-inline-start: 0;
+}
+.sig-work .mn-notification-list .sig-select-item {
+  justify-content: center;
+}
+.mn-form-scroll .admin-website-compact-grid .mn-field {
+  align-self: end;
+}
+.sig-work .admin-audit-page .audit-log-table-card table {
+  width: 100%;
+  table-layout: fixed;
+}
+.sig-work .admin-audit-page .audit-log-table-card td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  vertical-align: middle;
+}
+.sig-work .admin-audit-page .audit-detail-preview {
+  max-width: 100%;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.sig-work .admin-audit-page .audit-detail-preview:hover {
+  text-decoration: underline;
+}
+.sig-work .mn-section .general-settings-workspace {
+  min-width: 0;
+}
+.sig-work .general-settings-workspace > * {
+  min-width: 0;
+}
+@container nodelist (max-width:975px) {
+  .sig-control .sig-work .mn-node.admin-node-card {
+    border: 1px solid var(--line) !important;
+    border-radius: 18px !important;
+    background: color-mix(in srgb, var(--surface) 75%, transparent) !important;
+  }
+}
+@container workspace (max-width:940px) {
+  .sig-work .mn-notification-list :is(table, tbody),
+  .sig-work .admin-audit-page .audit-log-table-card :is(table, tbody) {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+  .sig-work .mn-notification-list .rt-TableRoot,
+  .sig-work .admin-audit-page .audit-log-table-card .rt-TableRoot {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+  .sig-work .mn-notification-list thead,
+  .sig-work .admin-audit-page .audit-log-table-card thead {
+    display: none;
+  }
+  .sig-work .mn-notification-list .notification-config-table:not(.notification-load-table) thead {
+    display: block;
+  }
+  .sig-work .mn-notification-list .notification-config-table thead tr {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+  }
+  .sig-work .mn-notification-list thead th:not(:first-child) {
+    display: none;
+  }
+  .sig-work .mn-notification-list .notification-config-table thead th:first-child {
+    width: auto !important;
+    box-shadow: none;
+    display: flex;
+    height: auto;
+    align-items: center;
+    padding: 10px 14px;
+  }
+  .sig-work .mn-notification-list thead .sig-select-item label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: unset;
+  }
+  .sig-work .mn-notification-list tbody tr,
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    height: auto !important;
+  }
+  .sig-control .sig-work .mn-notification-list tbody tr td,
+  .sig-control .sig-work .admin-audit-page .audit-log-table-card tbody tr td {
+    display: block;
+    box-shadow: none;
+    border: none;
+    width: auto !important;
+    height: auto !important;
+    padding: 0;
+    text-align: left;
+    font-size: 13px;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .sig-control
+    .sig-work
+    .mn-notification-list
+    .notification-config-table:not(.notification-load-table)
+    tbody
+    tr
+    td:nth-child(n + 4):not(:last-child) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    grid-column: 1/3;
+    min-height: 18px;
+  }
+  .sig-work
+    .mn-notification-list
+    .notification-config-table:not(.notification-load-table)
+    tbody
+    tr
+    td:last-child {
+    grid-column: 3;
+    grid-row: 2/4;
+    justify-self: end;
+  }
+  .sig-work .mn-notification-list .notification-config-table td:before {
+    color: var(--dim);
+    font-size: 12px;
+  }
+  .mn-offline td:nth-child(4):before {
+    content: '宽限期';
+  }
+  .mn-offline td:nth-child(5):before,
+  .mn-expiry td:nth-child(6):before {
+    content: '上次通知';
+  }
+  .mn-expiry td:nth-child(4):before {
+    content: '提前提醒';
+  }
+  .mn-expiry td:nth-child(5):before {
+    content: '到期时间';
+  }
+  .sig-work .mn-notification-list .notification-load-table tbody tr {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 10px;
+  }
+  .mn-notification-list .notification-load-table td:first-child,
+  .mn-notification-list .notification-load-table td:last-child {
+    grid-column: 1/-1;
+  }
+  .mn-notification-list .notification-load-table td:nth-child(3):before {
+    content: '阈值 ';
+  }
+  .mn-notification-list .notification-load-table td:nth-child(4):before {
+    content: '达标率 ';
+  }
+  .mn-notification-list .notification-load-table td:nth-child(5):before {
+    content: '监测间隔 ';
+  }
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 14px 8px;
+  }
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr td:nth-child(2),
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr td:nth-child(3) {
+    text-align: right;
+    justify-self: end;
+  }
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr td:nth-child(4) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr td:last-child {
+    grid-column: 1/-1;
+    min-width: 0 !important;
+  }
+  .sig-work .admin-audit-page .audit-log-table-card tbody tr td:last-child .audit-detail-preview {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sig-work .mn-section .general-settings-manual-panel,
+  .sig-work .mn-section .general-settings-calculated-panel,
+  .sig-work .mn-section .quota-estimate-card {
+    padding: 8px !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@container workspace (max-width:600px) {
+  .sig-control .sig-work .admin-audit-page .audit-filter-top-row {
+    display: grid !important;
+    gap: 12px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .sig-work .admin-audit-page .audit-filter-top-row > * {
+    grid-column: 1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .sig-work .admin-notifications-page .notification-client-toolbar {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .sig-work .notification-client-toolbar .mn-field {
+    width: 100%;
+  }
+  .sig-work .admin-notifications-page .notification-client-toolbar-actions {
+    margin-left: auto;
+  }
+  .sig-work .mn-section .rt-Flex:has(> button) {
+    flex-wrap: wrap;
+  }
+  .sig-work .mn-section .notification-channel-row,
+  .sig-work .mn-section .notification-channel-controls {
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .sig-work .mn-section .notification-email-form-grid > div,
+  .sig-work .mn-section .notification-webhook-form-grid > div {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0;
+  }
+  .sig-work .mn-section .notification-webhook-custom-grid,
+  .sig-work .mn-section .notification-telegram-form-grid,
+  .sig-work .mn-section .notification-email-form-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0;
+  }
+  .sig-work .mn-section .notification-webhook-custom-grid > * {
+    grid-column: auto !important;
+    min-width: 0;
+  }
+  .sig-work .mn-section .notification-webhook-custom-grid textarea {
+    max-width: 100%;
+  }
+}
+@media (max-width: 540px) {
+  .mn-form-scroll .billing-price-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .mn-form-scroll .billing-price-grid > * {
+    grid-column: 1 !important;
+  }
+  .mn-form-scroll .admin-theme-config-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mn-form-scroll .rt-Flex:has(> label) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+/* Radix's table viewport normally sizes a table through its table display. Card rows need intrinsic block height. */
+@container workspace (max-width:940px) {
+  .sig-control
+    .sig-work
+    :is(.mn-notification-list, .audit-log-table-card, .sig-ping-tasks)
+    :is(.rt-ScrollAreaRoot, .rt-ScrollAreaViewport, .rt-ScrollAreaViewport > div, .rt-TableRootTable) {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .sig-control
+    .sig-work
+    :is(.mn-notification-list, .audit-log-table-card, .sig-ping-tasks)
+    .rt-ScrollAreaScrollbar {
+    display: none;
+  }
+  .sig-control .sig-work .audit-summary-strip {
+    width: 100% !important;
+    max-width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sig-control .sig-work .audit-summary-item {
+    min-width: 0;
+    width: auto;
+    justify-content: center;
+    gap: 6px;
+  }
+  .sig-control .sig-work .audit-log-table-card {
+    overflow: visible;
+  }
+}
+.mn-form-scroll {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.mn-form-scroll .website-heartbeat-bar {
+  grid-template-columns: repeat(var(--heartbeat-segment-count, 60), minmax(0, 1fr));
+  gap: clamp(1px, 0.35vw, 3px);
+}
+.mn-form-scroll .website-heartbeat-segment {
+  min-width: 0;
+}
+.mn-form-scroll .admin-node-dialog-scroll {
+  padding: 0;
+  overflow: visible;
+}
+.mn-form-scroll .mn-field,
+.mn-form-scroll .mn-choice {
+  align-self: stretch;
+}
+.mn-form-scroll .rt-Flex:has(> button:only-child) {
+  justify-content: flex-end;
+}
+.mn-form-scroll .rt-Flex button {
+  flex-shrink: 0;
+}
+.mn-form-scroll .rt-Flex .mn-field {
+  min-width: 0;
+}
+.mn-form-scroll .rt-Flex .mn-field > label:not(.sr-only) {
+  white-space: normal;
+}
+.mn-form-scroll .admin-website-compact-grid > label {
+  min-width: 0;
+}
+.mn-dialog .mn-form-scroll :is(.rt-Grid, .rt-Flex, .rt-Box) {
+  min-width: 0;
+}
+.mn-retry {
+  padding: 12px 0;
+}
+
+[data-form-item] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Reserve room for the lens, so its visual edge does not become a horizontal scrollbar. */
+.sig-work .mn-tabs:has([aria-label='账户设置']) {
+  width: 100%;
+  overflow: visible;
+}
+.sig-work .mn-tabs:has([aria-label='账户设置']) > * {
+  max-width: 100%;
+}
+.sig-work .general-settings-calculated-panel,
+.sig-work .general-settings-manual-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.sig-work .general-settings-workspace,
+.sig-work .general-settings-input-grid,
+.sig-work .quota-estimate-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.sig-work .general-settings-section-heading:empty {
+  display: none;
+}

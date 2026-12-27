@@ -1,0 +1,775 @@
+.sig-console {
+  --monitor-panel: var(--surface);
+  --monitor-panel-strong: var(--surface);
+  --monitor-border: var(--hair);
+  --monitor-accent: var(--teal);
+  --monitor-shadow: none;
+}
+.sig-work .admin-server-title-row {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0 14px;
+}
+.sig-work .admin-server-title-row .admin-server-overview-hero {
+  position: static !important;
+  transform: none !important;
+  width: auto;
+  inset: auto;
+  min-height: 0;
+  background: transparent !important;
+  border: 0 !important;
+}
+.sig-work .admin-overview-strip {
+  display: flex !important;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 0;
+  justify-content: flex-start;
+}
+.sig-work .admin-overview-strip .admin-overview-item {
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  background: none !important;
+  min-height: 0;
+  width: auto;
+}
+.sig-work .admin-overview-item .admin-overview-icon,
+.sig-work .admin-overview-item svg {
+  color: var(--teal);
+  background: none;
+}
+.sig-work .admin-overview-item .admin-overview-icon {
+  display: none;
+}
+.sig-console .sig-work .admin-filter-card {
+  padding: 3px 4px;
+  border-radius: 12px;
+  background: var(--surface) !important;
+  border: 1px solid var(--hair) !important;
+  box-shadow: none;
+}
+.sig-work .admin-filter-card .rt-CardInner {
+  padding: 8px !important;
+}
+.sig-work .admin-filter-card button {
+  min-height: 31px;
+}
+.sig-work .admin-filter-card .admin-sort-controls {
+  gap: 8px;
+}
+.sig-control .sig-work .admin-node-card-panel {
+  border: none !important;
+  box-shadow: none !important;
+  background: none !important;
+  overflow: visible;
+}
+.sig-work .admin-node-card-panel:before,
+.sig-work .admin-node-card-panel:after,
+.sig-work .admin-node-card-panel-header,
+.sig-work .admin-node-card:before,
+.sig-work .admin-node-card:after {
+  display: none;
+}
+.sig-work .admin-node-card-panel .rt-CardInner {
+  padding: 0 !important;
+}
+.sig-work .admin-node-card-grid {
+  gap: 15px;
+  padding: 0;
+}
+.sig-work .admin-node-card-grid .admin-node-card .rt-CardInner {
+  padding: 16px !important;
+}
+.sig-work .admin-node-card-header {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--hair);
+  margin-bottom: 10px;
+}
+.sig-work .admin-node-card-body .admin-node-card-meta,
+.sig-work .admin-node-card-body .admin-node-card-ip-panel {
+  min-height: unset;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 5px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-direction: row;
+  gap: 12px;
+}
+.sig-work .admin-node-card-body,
+.sig-work .admin-node-card-meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.sig-work .admin-node-card .admin-node-card-section-label {
+  color: var(--dim);
+  font-weight: 450;
+}
+.sig-work .admin-node-card .admin-node-card-meta:not(:has(> :nth-child(2))) {
+  display: none;
+}
+.sig-work .admin-node-card .admin-node-card-meta {
+  font-size: 13px;
+}
+.sig-work .admin-node-card .admin-node-card-meta > :last-child {
+  max-width: 75%;
+  text-align: right;
+  color: var(--ink);
+  font-weight: 500;
+}
+.sig-work .admin-node-card .admin-row-actions button {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.sig-work .admin-node-card.is-offline {
+  opacity: 1;
+}
+.sig-work .admin-node-card.is-selected {
+  outline: 2px solid var(--teal);
+}
+.sig-work .admin-filter-card .admin-filter-toolbar {
+  border: 0 !important;
+}
+.sig-work .rt-Card {
+  box-shadow: none;
+}
+@media (max-width: 1030px) {
+  .sig-work .admin-overview-strip {
+    column-gap: 14px;
+    row-gap: 6px;
+  }
+  .sig-work .admin-server-title-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+@media (max-width: 780px) {
+  .sig-work .admin-server-title-row .admin-server-overview-hero {
+    width: 100%;
+  }
+  .sig-work .admin-overview-strip {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+  }
+  .sig-work .admin-overview-strip .admin-overview-item {
+    justify-content: flex-start !important;
+  }
+  .sig-work .admin-node-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sig-work .admin-node-card-grid .admin-node-card .rt-CardInner {
+    padding: 13px !important;
+  }
+  .sig-work .admin-node-card .admin-row-actions button {
+    width: 26px;
+    height: 30px;
+  }
+}
+
+.sig-setting-flip {
+  display: grid;
+  padding: 9px 0;
+}
+.sig-setting-flip > div {
+  justify-content: space-between;
+}
+.sig-select-item label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sig-select-item {
+  display: flex;
+  align-items: center;
+}
+.sig-expiry-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sig-work .admin-filter-card .admin-filter-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sig-work .admin-filter-card .admin-filter-primary-row {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 12px;
+}
+.sig-work .admin-filter-card .admin-status-filter {
+  height: auto;
+}
+.sig-work .admin-filter-card .admin-sort-controls {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sig-work .admin-filter-card .admin-filter-primary-row > div:has(input) {
+  min-width: 160px;
+}
+
+.sig-admin-filter {
+  padding: 14px;
+  border: 1px solid var(--hair);
+  border-radius: 22px;
+  background: linear-gradient(120deg, #91ccff19, #b8beff23);
+}
+.sig-admin-primary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sig-admin-query {
+  flex: 1;
+  min-width: 226px;
+}
+.sig-admin-primary > .admin-selection-inline {
+  order: 5;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+}
+.sig-admin-primary .sig-admin-sort {
+  gap: 8px;
+}
+.sig-work .admin-node-card-header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sig-work .admin-node-card .admin-node-card-title {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .sig-admin-primary {
+    gap: 10px;
+  }
+  .sig-admin-query {
+    order: -1;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .sig-admin-status {
+    flex: none;
+  }
+  .sig-admin-sort {
+    flex-wrap: wrap;
+  }
+  .sig-admin-filter {
+    padding: 12px;
+  }
+}
+
+.sig-work .admin-website-table-card .admin-website-control-cell .sig-select-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sig-work .sig-admin-filter .sig-admin-primary {
+  row-gap: 14px;
+}
+.sig-work .sig-admin-filter .sig-admin-query {
+  min-width: 215px;
+}
+.sig-work .admin-ping-filter-toolbar .sig-admin-primary {
+  width: 100%;
+  min-width: 0;
+}
+.sig-work .admin-website-table-card,
+.sig-work .admin-node-card-panel {
+  min-width: 0;
+}
+@media (max-width: 425px) {
+  .sig-work .sig-admin-primary .sig-admin-query {
+    min-width: 0;
+  }
+}
+
+.sig-work .sig-admin-primary {
+  column-gap: var(--group-gap);
+  row-gap: var(--row-gap);
+  align-items: center;
+}
+.sig-work .sig-admin-filter {
+  padding: var(--panel-pad);
+  background: linear-gradient(120deg, #74c2ff2a, #8799ec1a);
+  border-color: var(--hair);
+}
+.sig-work .sig-admin-query,
+.sig-work .sig-admin-sort {
+  gap: var(--control-gap);
+}
+.sig-work .sig-admin-primary .sig-admin-query {
+  min-width: 210px;
+}
+.sig-work .sig-admin-primary .sig-admin-sort {
+  flex-wrap: nowrap;
+}
+.sig-work .sig-admin-primary .admin-selection-inline {
+  column-gap: 8px;
+}
+.sig-work .admin-website-status-cell {
+  white-space: normal;
+  min-width: 116px;
+}
+.sig-work .admin-website-row-actions {
+  gap: 8px;
+}
+.sig-work .admin-node-card .admin-node-card-meta {
+  align-items: center;
+  gap: 12px;
+}
+.sig-work .admin-node-card .admin-node-card-meta > :last-child {
+  margin-left: auto;
+}
+.sig-work .admin-node-card .admin-node-card-header {
+  align-items: center;
+}
+.sig-work .admin-website-card-title {
+  min-width: 0;
+}
+.sig-work .admin-ping-filter-toolbar {
+  min-width: 0;
+}
+.sig-work .admin-parent-title-row {
+  margin-top: 0;
+}
+.sig-work .admin-filter-card,
+.sig-work .admin-node-card-panel,
+.sig-work .admin-node-card {
+  border: 1px solid var(--hair);
+}
+@media (max-width: 1250px) {
+  .sig-work .sig-node-tools,
+  .sig-work .sig-website-tools {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+  .sig-work .sig-admin-primary .sig-admin-query {
+    min-width: 0;
+  }
+  .sig-work .sig-node-tools .sig-admin-sort {
+    grid-column: 1/3;
+  }
+  .sig-work .sig-website-tools .sig-admin-sort {
+    grid-column: 1/3;
+    grid-row: 2;
+  }
+  .sig-work .sig-website-tools .sig-admin-query {
+    grid-column: 2/4;
+  }
+  .sig-work .sig-admin-primary .admin-selection-inline {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 1000px) {
+  .sig-work .sig-node-tools,
+  .sig-work .sig-website-tools {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .sig-work .sig-admin-primary .sig-admin-query {
+    flex: 1 0 100%;
+    order: -2;
+  }
+  .sig-work .sig-node-tools .sig-admin-sort,
+  .sig-work .sig-website-tools .sig-admin-sort {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 660px) {
+  .sig-work .sig-admin-filter {
+    padding: 12px;
+  }
+  .sig-work .sig-admin-primary {
+    gap: 12px 16px;
+  }
+  .sig-work .sig-admin-primary .sig-admin-sort {
+    gap: 8px;
+  }
+  .sig-work .sig-admin-status {
+    max-width: 100%;
+  }
+}
+
+/* Wide control groups keep their own height. The layout only places them. */
+.sig-control .sig-work .admin-parent-title-row:has(> .sig-page-action) {
+  display: grid !important;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 16px;
+  height: auto;
+  min-height: 48px;
+  padding: 0 0 12px;
+}
+.sig-page-action {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+.sig-control .sig-work .admin-parent-title-row .admin-server-overview-hero {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.sig-control .sig-work .admin-parent-title-row .admin-overview-strip {
+  width: auto;
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.sig-control .sig-work .admin-parent-title-row .admin-overview-item {
+  min-width: 0;
+}
+.sig-work .sig-node-tools,
+.sig-work .sig-website-tools {
+  justify-content: space-between;
+}
+.sig-work .sig-admin-primary .sig-admin-sort {
+  margin-inline-start: auto;
+  gap: 8px;
+}
+.sig-work .sig-node-tools .sig-admin-query {
+  min-width: 180px;
+}
+.sig-work .sig-website-tools .sig-admin-query {
+  min-width: 160px;
+}
+.sig-work .admin-node-card-panel .admin-node-card-panel-header {
+  display: flex;
+  margin: 0 0 12px;
+  padding: 0;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sig-work .admin-node-card .admin-node-card-title {
+  min-width: 0;
+}
+.sig-work .admin-node-card .admin-node-card-controls {
+  gap: 8px;
+  transform: none;
+}
+.sig-work .admin-node-card .admin-node-card-title {
+  transform: none;
+}
+.sig-work .admin-node-card,
+.sig-work .admin-website-card {
+  container-type: inline-size;
+}
+.sig-work .admin-website-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
+  gap: 12px;
+}
+.sig-work .admin-website-card-header,
+.sig-work .admin-node-card-header {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px 8px;
+  align-items: center;
+}
+.sig-work .admin-website-card-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sig-work .admin-website-card-meta-grid .admin-node-card-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.sig-work .admin-website-card-meta-grid .admin-node-card-meta > :last-child {
+  align-self: end;
+  text-align: right;
+}
+.sig-work .admin-website-table-wrap .rt-TableRoot {
+  min-width: 0;
+  width: 100%;
+}
+.sig-work .admin-website-table-wrap table {
+  width: 100%;
+  table-layout: fixed;
+}
+.sig-work .admin-website-table-wrap :is(th, td) {
+  min-width: 0;
+  max-width: unset;
+  width: auto;
+  vertical-align: middle;
+  padding: 10px 6px;
+}
+.sig-work .admin-website-table-wrap .admin-website-control-cell {
+  width: 72px;
+}
+.sig-work .admin-website-table-wrap .admin-website-interval-cell {
+  width: 58px;
+}
+.sig-work .admin-website-table-wrap .admin-website-checked-cell {
+  width: 102px;
+}
+.sig-work .admin-website-table-wrap .admin-website-visibility-cell {
+  width: 72px;
+}
+.sig-work .admin-website-table-wrap .admin-website-actions-cell {
+  width: 210px;
+}
+.sig-work .admin-website-table-wrap .admin-website-status-cell {
+  width: 120px;
+}
+.sig-work .admin-website-table-wrap .admin-website-raw-cell {
+  width: 92px;
+}
+.sig-work .admin-website-table-wrap .admin-website-url-cell a {
+  display: block;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.sig-work .admin-website-url-cell svg {
+  display: none;
+}
+.sig-work .admin-website-card .admin-website-url {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (max-width:350px) {
+  .sig-work .admin-node-card-header,
+  .sig-work .admin-website-card-header {
+    grid-template-columns: auto minmax(0, 1fr) !important;
+  }
+  .sig-work .admin-node-card-header > [role='toolbar'],
+  .sig-work .admin-website-card-header > [role='toolbar'] {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
+  .sig-work .admin-node-card .admin-node-card-header > :last-child {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
+}
+@media (max-width: 1370px) {
+  .sig-work .sig-node-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas: 'search group' 'state sort';
+  }
+  .sig-work .sig-node-tools .sig-admin-status {
+    grid-area: state;
+  }
+  .sig-work .sig-node-tools .sig-admin-query {
+    grid-area: search;
+    min-width: 0;
+  }
+  .sig-work .sig-node-tools .sig-admin-sort {
+    grid-area: sort;
+  }
+  .sig-work .sig-node-tools > div:has(> [role='combobox']) {
+    grid-area: group;
+    justify-self: end;
+  }
+  .sig-work .sig-node-tools .admin-selection-inline {
+    grid-area: auto;
+    grid-column: 1/-1;
+  }
+  .sig-work .sig-website-tools {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .sig-work .sig-website-tools .sig-admin-query {
+    flex: 1;
+  }
+}
+@media (max-width: 1070px) {
+  .sig-control .sig-work .admin-parent-title-row:has(> .sig-page-action) {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 12px !important;
+  }
+  .sig-page-action {
+    grid-column: 2;
+  }
+  .sig-control .sig-work .admin-parent-title-row .admin-server-overview-hero {
+    grid-row: 2;
+    grid-column: 1/-1;
+    justify-self: stretch;
+  }
+  .sig-control .sig-work .admin-parent-title-row .admin-overview-strip {
+    width: 100%;
+    justify-content: space-between !important;
+  }
+  .sig-work .sig-website-tools .sig-admin-query {
+    flex: 1 0 100%;
+  }
+}
+@media (max-width: 700px) {
+  .sig-work .sig-admin-primary .sig-admin-query {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+  .sig-work .sig-node-tools {
+    display: flex;
+    gap: 12px 16px;
+    justify-content: space-between;
+  }
+  .sig-work .sig-node-tools .sig-admin-sort {
+    margin-left: 0;
+  }
+  .sig-work .sig-website-tools .sig-admin-sort {
+    margin-left: 0;
+  }
+  .sig-control .sig-work .admin-parent-title-row .admin-overview-strip {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+  }
+  .sig-work .sig-admin-filter {
+    padding: 12px;
+  }
+  .sig-work .admin-parent-title-row .admin-overview-line {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sig-work .sig-ping-tasks thead {
+    display: none;
+  }
+  .sig-work .sig-ping-tasks table,
+  .sig-work .sig-ping-tasks tbody {
+    display: block;
+    width: 100%;
+  }
+  .sig-work .sig-ping-tasks tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+  }
+  .sig-work .sig-ping-tasks td {
+    height: auto;
+    display: block;
+    min-width: 0;
+    box-shadow: none;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .sig-work .sig-ping-tasks td:nth-child(3),
+  .sig-work .sig-ping-tasks td:last-child {
+    grid-column: 1/-1;
+  }
+  .sig-work .sig-ping-tasks td:last-child {
+    justify-self: end;
+  }
+  .sig-work .sig-ping-tasks td[colspan] {
+    justify-self: center;
+  }
+}
+@media (max-width: 380px) {
+  .sig-control .sig-work .admin-parent-title-row:has(> .sig-page-action) {
+    gap: 8px !important;
+  }
+  .sig-work .admin-parent-title-row .rt-Text {
+    overflow-wrap: anywhere;
+  }
+  .sig-work .sig-admin-filter {
+    padding: 10px;
+  }
+  .sig-work .sig-admin-sort {
+    max-width: 100%;
+  }
+}
+
+.sig-control .sig-work .admin-parent-title-row,
+.sig-control .sig-work .admin-page-title-row {
+  height: auto;
+  min-height: 48px;
+  padding-right: 0;
+  align-items: center !important;
+}
+.sig-control .sig-work .admin-parent-title-row:has(> .sig-page-action) {
+  padding-bottom: 12px;
+  margin-bottom: 0 !important;
+}
+.sig-control .sig-work .admin-settings-page > .admin-parent-title-row {
+  margin-bottom: 12px !important;
+}
+.sig-control .sig-work .admin-parent-title-row .admin-server-overview-hero {
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+}
+.sig-control .sig-work .admin-parent-title-row .admin-overview-item {
+  height: auto;
+  min-height: 24px;
+}
+.sig-control .sig-work .admin-overview-line {
+  line-height: 1.4;
+}
+.sig-work .sig-admin-filter {
+  margin-bottom: 4px;
+}
+.sig-control .sig-work .admin-website-card .admin-website-card-meta-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sig-work .admin-website-card .admin-website-card-meta-grid > div {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+.sig-work .admin-website-card .admin-website-card-url {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+.sig-work .admin-website-card .admin-website-card-meta-grid .admin-node-card-meta {
+  flex-direction: row;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sig-work .admin-website-card .admin-website-card-meta-grid .admin-node-card-meta > :last-child {
+  margin-left: auto;
+}
+@media (max-width: 410px) {
+  .sig-work .sig-node-tools .sig-admin-sort,
+  .sig-work .sig-website-tools .sig-admin-sort {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sig-work .admin-node-card-panel .rt-CardInner {
+    padding: 0;
+  }
+  .sig-work .sig-node-tools > div:has(> [role='combobox']) {
+    flex: 1;
+    min-width: 126px;
+  }
+  .sig-work .sig-admin-primary .sig-admin-status {
+    max-width: 100%;
+  }
+  .sig-work .admin-ping-page .admin-subnav-action-row {
+    flex-wrap: wrap;
+  }
+  .sig-work .admin-website-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

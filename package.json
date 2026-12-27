@@ -1,0 +1,18 @@
+{
+  "name": "donson-monitor",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "frontend",
+    "worker"
+  ],
+  "scripts": {
+    "build": "node scripts/generate-migrations.mjs && npm --prefix frontend run build && npm --prefix worker run build && node local/compress.mjs",
+    "preview": "node local/preview.mjs",
+    "test": "node --test --test-concurrency=4 \"frontend/src/**/*.test.mjs\" \"worker/src/**/*.test.mjs\"",
+    "test:local": "node --test --test-concurrency=1 \"local/test/*.test.mjs\" local/setup.test.mjs",
+    "test:agent": "cd agent && go test ./...",
+    "package": "node local/build.mjs"
+  }
+}

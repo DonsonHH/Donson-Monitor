@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src/components/liquid-glass",
+    "outDir": "node_modules/.cache/monitor-glass",
+    "tsBuildInfoFile": "node_modules/.cache/monitor-glass.tsbuildinfo",
+    "types": ["vite/client"],
+    "noImplicitReturns": false
+  },
+  "include": ["src/components/liquid-glass"],
+  "exclude": ["src/components/liquid-glass/glass-dialog.tsx"]
+}

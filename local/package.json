@@ -1,0 +1,24 @@
+{
+  "name": "donson-monitor-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "preview": "node preview.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.1",
+    "pg": "8.23.1",
+    "workerd": "1.20260623.1"
+  },
+  "devDependencies": {
+    "d3-geo": "3.1.1",
+    "embedded-postgres": "17.12.0-beta.19",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2",
+    "ws": "8.23.4"
+  }
+}
