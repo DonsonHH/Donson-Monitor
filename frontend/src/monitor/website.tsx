@@ -10,7 +10,7 @@ import { Back, Empty, ErrorLine, Hours, Loading, Rows, Section, State, Stat, sof
 import type { Check, Website } from '@/app/types'
 import { Heartbeat } from './lists'
 
-export function CheckLog({ checks }: { checks: Check[] }) {
+function CheckLog({ checks }: { checks: Check[] }) {
   return (
     <div className="check-log">
       {checks.length ? (
@@ -38,6 +38,74 @@ export function CheckLog({ checks }: { checks: Check[] }) {
         <Empty title="没有检查记录" />
       )}
     </div>
+  )
+}
+type Batch = { checks: Check[]; next?: string | null }
+
+// Fetch several small screens at a time. The server cursor is tied to the
+// original range and configuration, even if new checks arrive while reading.
+export function CheckPages({
+  path,
+  initial,
+  onLatest,
+}: {
+  path: string
+  initial?: Batch
+  onLatest?: () => void
+}) {
+  const [trail, setTrail] = useState<{ cursor: string | null; offset: number }[]>([
+    { cursor: null, offset: 0 },
+  ])
+  const [first, retain] = useState<Batch>()
+  const { cursor, offset } = trail.at(-1)!
+  const url = cursor ? `${path}${path.includes('?') ? '&' : '?'}before=${encodeURIComponent(cursor)}` : path
+  const { value, error, refresh } = useResource<Batch>(!cursor && initial ? null : url)
+  const page = !cursor && initial ? (first ?? initial) : value
+  const end = offset + 12
+  function latest() {
+    retain(undefined)
+    setTrail([{ cursor: null, offset: 0 }])
+    if (initial) onLatest?.()
+    else if (!cursor) refresh()
+  }
+  function next() {
+    if (!page) return
+    if (initial && !first) retain(initial)
+    const step = end < page.checks.length ? { cursor, offset: end } : { cursor: page.next!, offset: 0 }
+    setTrail((prev) => [...prev, step])
+  }
+  return (
+    <>
+      <ErrorLine message={error} retry={refresh} />
+      {page ? <CheckLog checks={page.checks.slice(offset, end)} /> : !error && <Loading />}
+      {(trail.length > 1 || page?.next || (page && end < page.checks.length)) && (
+        <div className="log-pager">
+          {trail.length > 1 && (
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className={soft}
+              onClick={() => (trail.length === 2 ? latest() : setTrail((x) => x.slice(0, -1)))}
+            >
+              上一页
+            </GlassButton>
+          )}
+          {(trail.length > 2 || (error && trail.length > 1)) && (
+            <GlassButton size="sm" material="tinted" className={soft} onClick={latest}>
+              最新
+            </GlassButton>
+          )}
+          <span className="muted" aria-live="polite">
+            第 {trail.length} 页
+          </span>
+          {page && (end < page.checks.length || page.next) && (
+            <GlassButton size="sm" material="tinted" className={soft} onClick={next}>
+              下一页
+            </GlassButton>
+          )}
+        </div>
+      )}
+    </>
   )
 }
 export function SiteFacts({ site: s }: { site: Website }) {
@@ -96,16 +164,13 @@ export function SiteFacts({ site: s }: { site: Website }) {
 }
 export default function SiteDetail() {
   const id = useParams().id || ''
-  const [hours, set] = useState(24),
-    [limit, more] = useState(12)
+  const [hours, set] = useState(24)
+  const path = `/api/public/websites/${encodeURIComponent(id)}?hours=${hours}&limit=48`
   const frozen = useStream((s) => s.frozen)
-  const {
-    value: s,
-    error,
-    refresh,
-  } = useResource<Website>(`/api/public/websites/${encodeURIComponent(id)}?hours=${hours}&limit=500`, 60000)
+  const { value: s, error, refresh } = useResource<Website>(path + '&trend=1', 60000)
   const points = useMemo(
     () =>
+      s?.trend?.map(([time, y, ok]) => ({ time, y, note: ok ? '正常' : '检查失败' })) ??
       s?.checks
         .slice()
         .reverse()
@@ -113,10 +178,14 @@ export default function SiteDetail() {
           time: c.checked_at,
           y: c.latency_ms,
           note: c.ok ? '正常' : reason(c.effective_reason, c.status_code),
-        })) || [],
+        })) ??
+      [],
     [s],
   )
-  const until = useMemo(() => (frozen ? Date.parse(frozen) : Date.now()), [s, frozen])
+  const until = useMemo(
+    () => (s?.as_of ? Date.parse(s.as_of) : frozen ? Date.parse(frozen) : Date.now()),
+    [s, frozen],
+  )
   return (
     <div className="stack">
       <div className="section-title">
@@ -130,7 +199,13 @@ export default function SiteDetail() {
             <section className="sheet">
               <SiteFacts site={s} />
             </section>
-            <Section title="请求耗时">
+            <Section
+              title="请求耗时"
+              extra={
+                s.trend &&
+                s.samples > s.trend.length && <small className="muted">分段取样，优先显示失败和慢请求</small>
+              }
+            >
               <Plot
                 label="检查耗时"
                 points={points}
@@ -141,12 +216,7 @@ export default function SiteDetail() {
             </Section>
           </div>
           <Section title="检查记录">
-            <CheckLog checks={s.checks.slice(0, limit)} />
-            {s.checks.length > limit && (
-              <GlassButton onClick={() => more(limit + 30)} material="tinted" className={soft}>
-                更多记录
-              </GlassButton>
-            )}
+            <CheckPages key={`${id}-${hours}-${s.series}`} path={path} initial={s} onLatest={refresh} />
           </Section>
         </div>
       ) : (

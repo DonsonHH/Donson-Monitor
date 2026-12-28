@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ChevronRight, Server, Globe2, MapPin, Clock3, Activity } from 'lucide-react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { GlassSearch } from '@/components/liquid-glass/glass-search'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useStream, useReload } from '@/app/stream'
 import {
   bytes,
@@ -179,16 +178,17 @@ export function Nodes() {
       </div>
       <div className="finder">
         <NodeSearch nodes={roster} />
-        <GlassSelect
-          label="排序"
-          className="w-full"
+        <GlassTabs
+          aria-label="节点排序"
+          className="sort-order bg-slate-100 dark:bg-slate-800"
+          size="sm"
           value={order}
-          onValueChange={(v) => v && setOrder(v)}
+          onValueChange={setOrder}
           options={[
-            { value: 'default', label: '默认顺序' },
-            { value: 'cpu', label: 'CPU 用量' },
-            { value: 'traffic', label: '本期流量' },
-            { value: 'region', label: '所在地区' },
+            { value: 'default', label: '默认' },
+            { value: 'cpu', label: 'CPU' },
+            { value: 'traffic', label: '流量' },
+            { value: 'region', label: '地区' },
           ]}
         />
       </div>

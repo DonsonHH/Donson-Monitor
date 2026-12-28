@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
@@ -6,12 +6,17 @@ import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Undo2, Send } from 'lucide-react'
 import type { Settings } from '@/app/types'
-import { useResource, ApiError } from '@/app/api'
+import { request, useResource, ApiError } from '@/app/api'
 import { Apply, Empty, Loading, State, soft } from '@/app/ui'
 import { Choice, Entry, NumberEntry, Notice, must } from './fields'
 import { useAccess } from './auth'
 
 const endpoint = '/api/admin/settings'
+const channelOptions = [
+  'enable_ip_change_notification',
+  'offline_notify_never_reported',
+  'offline_confirm_rounds',
+]
 type Page = 'site' | 'collection' | 'channels'
 const notifications = [
   ['none', '关闭'],
@@ -23,19 +28,28 @@ const label: Record<Page, string> = { site: '站点信息', collection: '采样�
 export function SettingsForm({ page }: { page: Page }) {
   const { value, error, refresh } = useResource<Settings>(endpoint)
   if (error) return <Empty title="未能读取完整设置" hint={error} error retry={refresh} />
-  return value ? (
-    <Editor initial={value} key={value.revision + page} page={page} reload={refresh} />
-  ) : (
-    <Loading />
-  )
+  return value ? <Editor initial={value} key={page} page={page} /> : <Loading />
 }
-function Editor({ initial, page, reload }: { initial: Settings; page: Page; reload: () => void }) {
+function Editor({ initial, page }: { initial: Settings; page: Page }) {
+  const { write, draft: pending } = useAccess()
+  const [recovered] = useState(() => (pending.current?.page === page ? pending.current : null))
   const [original, replace] = useState(initial),
-    [draft, change] = useState(initial.values),
+    [draft, change] = useState(() => ({ ...initial.values, ...recovered?.values })),
     [clear, clearKeys] = useState<string[]>([])
-  const [conflict, setConflict] = useState(false),
+  const [conflict, setConflict] = useState(
+      !!recovered &&
+        recovered.revision !== initial.revision &&
+        Object.entries(recovered.values).some(([name, value]) => initial.values[name] !== value),
+    ),
+    [omitted, setOmitted] = useState(!!recovered?.omitted),
     [section, choose] = useState('pace')
-  const { write } = useAccess()
+  const [busy, setBusy] = useState<'saving' | 'reloading' | null>(null)
+  const [reloadFailed, setReloadFailed] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [saved, setSaved] = useState(0)
+  const refresh = useRef<AbortController | null>(null)
+  const base = useRef(conflict && recovered ? recovered.revision : initial.revision)
+  useEffect(() => () => refresh.current?.abort(), [])
   const put = (key: string) => (v: string) => change((x) => ({ ...x, [key]: v }))
   const secret = (key: string) => Object.hasOwn(original.configured, key)
   const patch = Object.fromEntries(
@@ -44,21 +58,65 @@ function Editor({ initial, page, reload }: { initial: Settings; page: Page; relo
     ),
   )
   const dirty = Object.keys(patch).length > 0 || clear.length > 0
+  useLayoutEffect(() => {
+    // The server projects credentials separately. Never keep their inputs,
+    // clear requests or the original settings object in the recovery buffer.
+    const values = Object.fromEntries(
+      Object.entries(patch).filter(([key]) => Object.hasOwn(original.values, key)),
+    )
+    pending.current =
+      dirty || conflict || omitted
+        ? {
+            page,
+            values,
+            revision: base.current,
+            omitted: omitted || clear.length > 0 || Object.keys(values).length !== Object.keys(patch).length,
+          }
+        : null
+  })
+  function accept(next: Settings) {
+    base.current = next.revision
+    replace(next)
+    change(next.values)
+    clearKeys([])
+    setConflict(false)
+    setOmitted(false)
+    setReloadFailed(false)
+    setSaveError('')
+  }
+  async function reload() {
+    if (busy || refresh.current) return
+    const controller = new AbortController()
+    refresh.current = controller
+    setBusy('reloading')
+    setReloadFailed(false)
+    try {
+      const next = await request<Settings>(endpoint, { signal: controller.signal })
+      if (!controller.signal.aborted) accept(next)
+    } catch {
+      if (!controller.signal.aborted) setReloadFailed(true)
+    } finally {
+      refresh.current = null
+      setBusy(null)
+    }
+  }
   async function save() {
-    must(!conflict, '请重新读取设置')
+    must(!busy && dirty && !conflict, '请重新读取设置')
+    setSaveError('')
+    setBusy('saving')
     try {
       const next = await write<Settings>(endpoint, 'PATCH', {
         revision: original.revision,
         values: patch,
         clear,
       })
-      replace(next)
-      change(next.values)
-      clearKeys([])
-      toast.success('已保存' + label[page])
+      accept(next)
+      setSaved((n) => n + 1)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'settings_changed') setConflict(true)
       throw e
+    } finally {
+      setBusy(null)
     }
   }
   const text = (key: string, name: string, placeholder = '', max = 256) => {
@@ -182,7 +240,8 @@ function Editor({ initial, page, reload }: { initial: Settings; page: Page; relo
             value={method}
             onPick={(v) => {
               if (v !== method) {
-                change({ ...original.values, notification_method: v })
+                const shared = Object.fromEntries(channelOptions.map((key) => [key, draft[key]]))
+                change({ ...original.values, ...shared, notification_method: v })
                 clearKeys([])
               }
             }}
@@ -264,14 +323,28 @@ function Editor({ initial, page, reload }: { initial: Settings; page: Page; relo
   return (
     <section className="sheet stack">
       <h1>{label[page]}</h1>
-      {form()}
+      {omitted && (
+        <p className="muted" role="status">
+          重新连接后，请重新填写凭据或重新选择要清除的项目。
+        </p>
+      )}
+      <fieldset className="stack min-w-0" disabled={!!busy} inert={!!busy} aria-busy={!!busy}>
+        {form()}
+      </fieldset>
       {conflict && (
-        <div className="error-line">
-          <span>其他页面已经修改设置。重新载入会放弃当前草稿。</span>
-          <GlassButton className={soft} material="tinted" onClick={reload}>
-            重新载入
+        <div className="error-line" role="alert">
+          <span>
+            {reloadFailed ? '重新载入失败，已保留草稿。' : '其他页面已经修改设置。重新载入会放弃当前草稿。'}
+          </span>
+          <GlassButton className={soft} material="tinted" disabled={!!busy} onClick={reload}>
+            {busy === 'reloading' ? '载入中' : '重新载入'}
           </GlassButton>
         </div>
+      )}
+      {!conflict && saveError && dirty && (
+        <p className="error-line" role="alert">
+          {saveError}
+        </p>
       )}
       <div className="form-actions">
         {page === 'channels' &&
@@ -294,16 +367,24 @@ function Editor({ initial, page, reload }: { initial: Settings; page: Page; relo
           <GlassButton
             material="tinted"
             className={soft}
+            disabled={!!busy}
             icon={<Undo2 />}
             onClick={() => {
               change(original.values)
               clearKeys([])
+              setOmitted(false)
             }}
           >
             还原草稿
           </GlassButton>
         )}
-        <Apply action={save} disabled={!dirty || conflict}>
+        {/* A successful save keeps its indication until the next edit. */}
+        <Apply
+          action={save}
+          disabled={!dirty || conflict || !!busy}
+          resetKey={dirty ? saved + 1 : saved}
+          onFailure={setSaveError}
+        >
           保存设置
         </Apply>
       </div>

@@ -77,6 +77,7 @@ export function Summary() {
   )
 }
 export function LiveStatus() {
+  const [opened, show] = useState(false)
   const { state, time, frozen } = useStream()
   const refresh = useReload()
   const text = {
@@ -87,20 +88,37 @@ export function LiveStatus() {
     frozen: '正在查看只读快照',
   }[state]
   return (
-    <GlassPopover>
-      <GlassPopoverTrigger aria-label="连接详情">
-        <Connection />
-        <ChevronDown />
-      </GlassPopoverTrigger>
-      <GlassPopoverContent align="end">
-        <GlassPopoverTitle>{text}</GlassPopoverTitle>
-        <GlassPopoverDescription>
-          {time ? `上次更新于 ${date(frozen || time)}。` : '等待第一份完整状态。'}
-          {state === 'offline' ? '离线期间保留上次采样。' : ''}
-        </GlassPopoverDescription>
-        <GlassPopoverClose onClick={refresh}>重新连接</GlassPopoverClose>
-      </GlassPopoverContent>
-    </GlassPopover>
+    <div className="connection-surface">
+      {!opened ? (
+        <GlassButton
+          aria-label="连接详情"
+          aria-haspopup="dialog"
+          aria-expanded={false}
+          size="lg"
+          material="tinted"
+          className="!px-5 bg-sky-100 text-sky-950"
+          onClick={() => show(true)}
+          icon={<ChevronDown />}
+        >
+          <Connection />
+        </GlassButton>
+      ) : (
+        <GlassPopover surface="liquid" defaultOpen>
+          <GlassPopoverTrigger aria-label="连接详情" className="!text-sky-950">
+            <Connection />
+            <ChevronDown />
+          </GlassPopoverTrigger>
+          <GlassPopoverContent align="end">
+            <GlassPopoverTitle>{text}</GlassPopoverTitle>
+            <GlassPopoverDescription>
+              {time ? `上次更新于 ${date(frozen || time)}。` : '等待第一份完整状态。'}
+              {state === 'offline' ? '离线期间保留上次采样。' : ''}
+            </GlassPopoverDescription>
+            <GlassPopoverClose onClick={refresh}>重新连接</GlassPopoverClose>
+          </GlassPopoverContent>
+        </GlassPopover>
+      )}
+    </div>
   )
 }
 const lines: [import('@/app/plot').Line, import('@/app/plot').Line] = [

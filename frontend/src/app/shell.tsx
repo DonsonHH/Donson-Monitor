@@ -1,12 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Moon, Sun, Monitor, GalleryVerticalEnd, Settings2, LayoutGrid, Server, Globe2 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import {
   GlassMenu,
   GlassMenuContent,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
   GlassMenuTrigger,
   GlassMenuSeparator,
   GlassMenuItem,
@@ -17,9 +15,16 @@ import { iconSize, mainButton } from './ui'
 import { LiveStatus, Summary } from '@/monitor/overview'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
+const modes = [
+  { value: 'light', label: <Sun aria-hidden />, 'aria-label': '浅色' },
+  { value: 'dark', label: <Moon aria-hidden />, 'aria-label': '深色' },
+  { value: 'auto', label: <Monitor aria-hidden />, 'aria-label': '跟随系统' },
+]
+export const skyButton = 'bg-sky-100 text-sky-950'
 export function readTheme() {
   try {
-    return localStorage.getItem('monitor.appearance') || 'auto'
+    const mode = localStorage.getItem('monitor.appearance')
+    return mode === 'dark' || mode === 'light' ? mode : 'auto'
   } catch {
     return 'auto'
   }
@@ -30,10 +35,12 @@ export function applyTheme(value: string) {
   document.documentElement.classList.toggle('dark', dark)
 }
 export function Appearance() {
-  const [theme, choose] = useState(readTheme)
+  const [theme, choose] = useState<string>(readTheme)
   useEffect(() => {
     const sync = () => applyTheme(theme)
-    const update = () => choose(readTheme())
+    const update = (e: StorageEvent) => {
+      if (e.key === 'monitor.appearance' || e.key === null) choose(readTheme())
+    }
     sync()
     system.addEventListener('change', sync)
     window.addEventListener('storage', update)
@@ -43,32 +50,20 @@ export function Appearance() {
     }
   }, [theme])
   return (
-    <GlassMenu>
-      <GlassMenuTrigger asChild>
-        <GlassButton
-          aria-label="切换外观"
-          className={iconSize.md}
-          icon={theme === 'dark' ? <Moon /> : theme === 'light' ? <Sun /> : <Monitor />}
-        />
-      </GlassMenuTrigger>
-      <GlassMenuContent align="end">
-        <GlassMenuRadioGroup
-          value={theme}
-          onValueChange={(v) => {
-            if (v) {
-              choose(v)
-              try {
-                localStorage.setItem('monitor.appearance', v)
-              } catch {}
-            }
-          }}
-        >
-          <GlassMenuRadioItem value="light">浅色</GlassMenuRadioItem>
-          <GlassMenuRadioItem value="dark">深色</GlassMenuRadioItem>
-          <GlassMenuRadioItem value="auto">跟随系统</GlassMenuRadioItem>
-        </GlassMenuRadioGroup>
-      </GlassMenuContent>
-    </GlassMenu>
+    <GlassTabs
+      aria-label="切换外观"
+      className="sky-tabs appearance bg-sky-100/90"
+      highlightClassName="bg-white"
+      surface="liquid"
+      value={theme}
+      options={modes}
+      onValueChange={(v) => {
+        choose(v)
+        try {
+          localStorage.setItem('monitor.appearance', v)
+        } catch {}
+      }}
+    />
   )
 }
 export function Brand({ title = 'Donson Monitor', to = '/' }: { title?: string; to?: string }) {
@@ -117,27 +112,43 @@ export function MobileNav({
   children: ReactNode
 }) {
   const navigate = useNavigate()
+  const small = useIsSmall()
+  const content = useId()
   return (
-    <GlassTabBar
-      className="min-[801px]:hidden !max-w-[calc(100vw-24px)] fixed left-1/2 -translate-x-1/2 z-40 bottom-[max(16px,env(safe-area-inset-bottom))]"
-      aria-label="主导航"
-      items={items}
-      value={active}
-      onValueChange={(v) => navigate(v)}
-    >
-      {items.map((i) => (
-        <GlassTabBarPanel value={i.value} key={i.value} keepMounted={false} className="mobile-panel">
-          {active === i.value ? children : null}
-        </GlassTabBarPanel>
-      ))}
-    </GlassTabBar>
+    <>
+      <div id={content} className="mobile-panel">
+        {children}
+      </div>
+      {small && (
+        <GlassTabBar
+          className="mobile-dock min-[801px]:hidden !max-w-[calc(100vw-24px)] fixed left-1/2 -translate-x-1/2 z-40 bottom-[max(16px,env(safe-area-inset-bottom))]"
+          tint={0.82}
+          aria-label="主导航"
+          items={items}
+          value={active}
+          onValueChange={(v) => navigate(v)}
+        >
+          {items.map((i) => (
+            <GlassTabBarPanel
+              value={i.value}
+              key={i.value}
+              keepMounted={false}
+              className="contents"
+              aria-owns={active === i.value ? content : undefined}
+            />
+          ))}
+        </GlassTabBar>
+      )}
+    </>
   )
 }
 export function Nav({ items, active }: { items: typeof entries; active: string }) {
   const go = useNavigate()
   return (
     <GlassTabs
-      surface="hybrid"
+      surface="liquid"
+      className="sky-tabs bg-sky-100/90"
+      highlightClassName="bg-white"
       aria-label="主导航"
       options={items}
       value={active}
@@ -157,7 +168,6 @@ function PublicHeader({ active }: { active: string }) {
   }, [title, desc])
   return (
     <header className={active === '/' ? 'masthead expanded' : 'masthead'}>
-      <Scene />
       <div className="wrap toolbar">
         <div className="wordmark">
           <Brand title={title} />
@@ -172,7 +182,8 @@ function PublicHeader({ active }: { active: string }) {
               icon={<Settings2 />}
               iconPosition="start"
               aria-label="管理"
-              className={small ? iconSize.md : ''}
+              material="tinted"
+              className={`${skyButton} ${small ? iconSize.md : ''}`}
             >
               <Link to="/admin">{!small && '管理'}</Link>
             </GlassButton>
@@ -202,14 +213,15 @@ export function PublicFrame({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const active = pathname.startsWith('/nodes') ? '/nodes' : pathname.startsWith('/sites') ? '/sites' : '/'
   return (
-    <>
+    <div className="public-layout">
+      <Scene />
       <PublicHeader active={active} />
       <main className="wrap main" id="main">
         <MobileNav items={entries} active={active}>
           {children}
         </MobileNav>
       </main>
-    </>
+    </div>
   )
 }
 export function NotFound() {

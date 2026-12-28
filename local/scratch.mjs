@@ -41,7 +41,10 @@ export async function scratch(parent = tmpdir()) {
       fileURLToPath(
         new URL('./node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe', import.meta.url),
       ),
-      ['-D', join(dir, 'pg'), '-w', '-t', '15', ...args],
+      // Windows may spend tens of seconds flushing thousands of files for a
+      // multi-database test cluster. Keep startup failures prompt, but allow
+      // a full checkpoint on exit and still require the PID file to vanish.
+      ['-D', join(dir, 'pg'), '-w', '-t', args[0] === 'stop' ? '60' : '15', ...args],
       { windowsHide: true, stdio: 'ignore' },
     )
   if (win) {

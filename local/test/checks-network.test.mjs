@@ -71,6 +71,28 @@ test('redirects never trigger a followup and a non-public destination fails clos
   assert.equal(requests, 6)
 })
 
+test('redirect fragments are local to the browser and cannot conceal a forbidden destination', async () => {
+  let requests = 0
+  const check = (location) =>
+    checkTarget(site, {
+      lookup: async (host) => host === 'local.example.org' ? [{ address: '192.168.0.1' }] : answer,
+      request: async () => {
+        requests++
+        return { status: 302, location }
+      },
+    })
+  for (const location of ['/#section', '#local', 'https://news.example.org/help#section']) {
+    const result = await check(location)
+    assert.equal(result.ok, true)
+    assert.equal(result.status_code, 302)
+  }
+  for (const location of ['//local.example.org/#safe', 'https://127.0.0.1/#page', 'https://a:b@example.org/#x', 'ftp://example.org/#x']) {
+    assert.equal((await check(location)).effective_reason, 'unsafe_redirect')
+  }
+  assert.equal(requests, 7)
+  assert.equal((await checkTarget({ ...site, url: site.url + '#a' })).effective_reason, 'unsafe_host')
+})
+
 test('default status window tolerates reachable challenges, explicit windows do not', async () => {
   const io = { lookup: async () => answer, request: async () => ({ status: 403 }) }
   assert.equal((await checkTarget(site, io)).effective_reason, 'reachable_challenge')

@@ -8,10 +8,10 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useResource, describe, ApiError } from '@/app/api'
 import { useStream } from '@/app/stream'
-import { Apply, Back, Empty, ErrorLine, Loading, Section, Rows, mainButton, soft } from '@/app/ui'
+import { Apply, Back, Empty, ErrorLine, Loading, Section, Rows, mainButton } from '@/app/ui'
 import { NotFound } from '@/app/shell'
-import type { Sites, ManagedSite, Check } from '@/app/types'
-import { SiteFacts, CheckLog } from '@/monitor/website'
+import type { Sites, ManagedSite } from '@/app/types'
+import { SiteFacts, CheckPages } from '@/monitor/website'
 import { WebsiteRow } from '@/monitor/lists'
 import { useAccess } from './auth'
 import { Entry, NumberEntry, Choice, Notice, PickNodes, must } from './fields'
@@ -204,7 +204,7 @@ function Editor({ site }: { site?: ManagedSite }) {
               min={60}
               max={86400}
               change={edit('interval_sec')}
-              hint="本地调度每 120 秒检查到期项目"
+              hint="每 15 秒扫描一次到期项目"
             />
             <NumberEntry
               label="请求超时（秒）"
@@ -285,37 +285,6 @@ function Editor({ site }: { site?: ManagedSite }) {
         />
       </section>
     </div>
-  )
-}
-function Archive({ id }: { id: number }) {
-  const [pages, set] = useState<(string | null)[]>([null])
-  const cursor = pages.at(-1),
-    { value, error, refresh } = useResource<{ checks: Check[]; next: string | null }>(
-      `${api}/${id}/history${cursor ? '?before=' + encodeURIComponent(cursor) : ''}`,
-    )
-  return (
-    <>
-      <ErrorLine message={error} retry={refresh} />
-      {value ? (
-        <>
-          <CheckLog checks={value.checks} />
-          <div className="inline-actions">
-            {pages.length > 1 && (
-              <GlassButton className={soft} material="tinted" onClick={() => set((x) => x.slice(0, -1))}>
-                上一页
-              </GlassButton>
-            )}
-            {value.next && (
-              <GlassButton className={soft} material="tinted" onClick={() => set((x) => [...x, value.next])}>
-                下一页
-              </GlassButton>
-            )}
-          </div>
-        </>
-      ) : (
-        !error && <Loading />
-      )}
-    </>
   )
 }
 function Single({ edit = false }: { edit?: boolean }) {
@@ -433,7 +402,11 @@ function Single({ edit = false }: { edit?: boolean }) {
             />
           }
         >
-          {log === 'live' ? <CheckLog checks={site.checks} /> : <Archive id={site.id} />}
+          {log === 'live' ? (
+            <CheckPages key={'live-' + site.series} initial={site} path={target} onLatest={refresh} />
+          ) : (
+            <CheckPages key={'past-' + site.series} path={target + '/history'} />
+          )}
         </Section>
       </div>
     </div>

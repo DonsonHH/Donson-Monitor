@@ -276,10 +276,9 @@
 .machine-head,
 .machine-row {
   display: grid;
-  grid-template-columns: minmax(160px, 1.65fr) minmax(75px, 0.65fr) repeat(3, minmax(68px, 0.74fr)) minmax(
-      105px,
-      1fr
-    ) minmax(85px, 0.9fr) minmax(77px, 0.8fr) 16px;
+  grid-template-columns:
+    minmax(160px, 1.65fr) minmax(75px, 0.65fr) repeat(3, minmax(68px, 0.74fr)) minmax(105px, 1fr)
+    minmax(85px, 0.9fr) minmax(77px, 0.8fr) 16px;
   align-items: center;
   gap: clamp(12px, 2.2cqi, 32px);
   padding: 17px 8px;
@@ -407,6 +406,13 @@
   gap: 14px;
   margin: 6px 0 26px;
 }
+.finder {
+  grid-template-columns: minmax(150px, 340px) auto;
+  align-items: center;
+}
+.sort-order {
+  justify-self: start;
+}
 .site-tools {
   align-items: center;
 }
@@ -415,10 +421,9 @@
 }
 .website-row {
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(110px, 0.6fr) minmax(160px, 1.45fr) minmax(
-      80px,
-      0.5fr
-    ) 18px;
+  grid-template-columns:
+    minmax(150px, 1fr) minmax(110px, 0.6fr) minmax(160px, 1.45fr) minmax(80px, 0.5fr)
+    18px;
   gap: 26px;
   padding: 20px 9px;
   border-bottom: 1px solid var(--line);
@@ -605,7 +610,7 @@
     font-size: 11px;
   }
   .finder {
-    grid-template-columns: minmax(0, 1fr) 130px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .site-tools {
     grid-template-columns: minmax(0, 1fr);
@@ -729,6 +734,15 @@
   }
 }
 
+.log-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding-top: 12px;
+}
 .more-issues {
   display: flex;
   justify-content: center;

@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { request, ApiError, describe } from './api'
 import type { LinkState, Machine, Snapshot, SiteInfo } from './types'
 
@@ -26,7 +33,8 @@ const blank: View = {
 
 // A live frame changes only the machines it contains. Navigation observes the
 // title, editors observe metadata, and individual readings update independently.
-function createStream(admin: boolean) {
+function createStream(onRevoked?: () => void) {
+  const admin = Boolean(onRevoked)
   let current = blank
   const listeners = new Set<() => void>()
   let refresh = () => {}
@@ -96,7 +104,7 @@ function createStream(admin: boolean) {
     function notAuthorized() {
       disconnect()
       set({ ...blank, state: 'offline' })
-      window.dispatchEvent(new Event('session-check'))
+      onRevoked?.()
     }
     async function poll(id: number) {
       if (pending || stopped || id !== generation || document.hidden) return
@@ -235,17 +243,10 @@ function createStream(admin: boolean) {
   }
 }
 const Stream = createContext<ReturnType<typeof createStream> | null>(null)
-export function StreamProvider({
-  admin = false,
-  children,
-  session,
-}: {
-  admin?: boolean
-  session?: string
-  children: ReactNode
-}) {
-  const source = useMemo(() => createStream(admin), [admin, session])
-  useEffect(() => source.start(), [source])
+export function StreamProvider({ children, onRevoked }: { onRevoked?: () => void; children: ReactNode }) {
+  const source = useMemo(() => createStream(onRevoked), [onRevoked])
+  // Open the data channel before controls begin their passive rendering work.
+  useLayoutEffect(() => source.start(), [source])
   return <Stream.Provider value={source}>{children}</Stream.Provider>
 }
 export function useStream<T = View>(select: (v: View) => T = (v) => v as T) {

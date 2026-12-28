@@ -4,6 +4,8 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { router, headers, json, problem, failure, rejectSocket, limiter } from './http.mjs'
 import { assets } from './static.mjs'
 import { registerThroughput } from './throughput.mjs'
+import { policyRefresh } from './policies.mjs'
+import { scanSeconds, scheduleChecks } from './checks/schedule.mjs'
 
 async function productionModules() {
   const [{ createIdentity }, { createChecks }, { createFleet }] = await Promise.all([
@@ -76,6 +78,8 @@ export async function serve(options) {
     staticFile: await assets(options.staticRoot),
   }
   s.api = router(s)
+  const policies = policyRefresh(s)
+  s.refreshPolicies = policies.refresh
   s.api.route('GET', '/api/setup/status', 'public', () => ({
     provider: 'local-postgresql',
     setup_complete: true,
@@ -119,16 +123,7 @@ export async function serve(options) {
   })
   const disconnect = clients(server, s)
   const done = new Promise((resolve) => server.once('close', resolve))
-  let timer, tick, closing
-  const runJobs = () => {
-    if (draining || tick) return
-    tick = Promise.resolve()
-      .then(() => s.checks.tick())
-      .catch(() => console.error('Monitor maintenance failed'))
-      .finally(() => {
-        tick = null
-      })
-  }
+  let timer, closing
   const close = () =>
     (closing ??= (async () => {
       draining = true
@@ -141,7 +136,7 @@ export async function serve(options) {
       if (server.listening) server.close()
       await Promise.allSettled([...active])
       await s.checks?.close?.()
-      await tick
+      await policies.close()
       await s.fleet?.close?.()
       await s.identity?.close?.()
       if (connections.size) await done
@@ -152,7 +147,7 @@ export async function serve(options) {
     server.listen(port, '127.0.0.1')
     await once(server, 'listening')
     if (schedule) {
-      timer = setInterval(runJobs, 120000)
+      timer = setInterval(scheduleChecks(s.checks), scanSeconds * 1000)
       timer.unref()
     }
     return { done, close, services: s }

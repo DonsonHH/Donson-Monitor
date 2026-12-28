@@ -55,6 +55,8 @@ try {
   for (const suite of [
     'public',
     'readings',
+    'appearance',
+    'preferences',
     'manage',
     'account',
     ...(process.argv.includes('--expiry') ? ['step-up'] : []),

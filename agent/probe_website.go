@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -104,7 +105,7 @@ func executeWebsiteHTTPProbeWithClientContext(parent context.Context, task Websi
 		target = "https://" + target
 	}
 	parsed, err := url.Parse(target)
-	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	if err != nil || parsed.User != nil || strings.ContainsAny(target, "#\\") || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return websiteProbeError(task, 0, "invalid_url")
 	}
 	method := strings.ToUpper(task.Method)
@@ -119,15 +120,66 @@ func executeWebsiteHTTPProbeWithClientContext(parent context.Context, task Websi
 		return websiteProbeError(task, 0, "invalid_url")
 	}
 	request.Header.Set("User-Agent", "donson-monitor-agent/"+Version)
-	response, err := client.Do(request)
+	// Measure the configured endpoint. Do not follow a redirect or change
+	// redirect handling on a client shared with another probe.
+	first := &http.Client{Transport: client.Transport, Timeout: client.Timeout, CheckRedirect: refuseRedirect}
+	response, err := first.Do(request)
 	if err != nil {
 		return websiteProbeError(task, time.Since(started).Milliseconds(), probeFailureReason(err))
 	}
 	defer response.Body.Close()
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		if loc := response.Header.Get("Location"); loc != "" && !safeWebsiteRedirect(ctx, parsed, loc) {
+			reason := "unsafe_redirect"
+			if ctx.Err() != nil {
+				reason = probeFailureReason(ctx.Err())
+			}
+			return websiteProbeError(task, time.Since(started).Milliseconds(), reason)
+		}
+	}
 	if _, err := io.Copy(io.Discard, io.LimitReader(response.Body, 512)); err != nil {
 		return websiteProbeError(task, time.Since(started).Milliseconds(), probeFailureReason(err))
 	}
 	return normalizeWebsiteProbeHTTPResult(task, response.StatusCode, time.Since(started).Milliseconds())
+}
+
+func safeWebsiteRedirect(ctx context.Context, base *url.URL, location string) bool {
+	next, err := base.Parse(location)
+	if err != nil || next.User != nil || next.Hostname() == "" || (next.Scheme != "http" && next.Scheme != "https") {
+		return false
+	}
+	next.Fragment, next.RawFragment = "", ""
+	if len(next.String()) > 2048 || strings.Contains(strings.SplitN(location, "#", 2)[0], "\\") {
+		return false
+	}
+	if port := next.Port(); port != "" {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return false
+		}
+	}
+	host := strings.ToLower(strings.TrimSuffix(next.Hostname(), "."))
+	if strings.EqualFold(host, strings.TrimSuffix(base.Hostname(), ".")) {
+		return true // Already checked when opening the original connection.
+	}
+	if net.ParseIP(host) == nil {
+		if !strings.Contains(host, ".") {
+			return false
+		}
+		switch host[strings.LastIndexByte(host, '.')+1:] {
+		case "local", "localhost", "internal", "lan", "home", "arpa":
+			return false
+		}
+	}
+	ips, err := resolvePublicIPsForPing(ctx, host)
+	if err != nil || len(ips) == 0 {
+		return false
+	}
+	for _, ip := range ips {
+		if isBlockedTargetIP(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 func publicHTTPTransport(timeout time.Duration) *http.Transport {

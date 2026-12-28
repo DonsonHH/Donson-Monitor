@@ -38,8 +38,15 @@ export async function request<T>(
   const value = await response.json().catch(() => null)
   if (!response.ok || value === null) {
     const code = value?.error || 'unavailable'
-    if (response.status === 401 && path.startsWith('/api/admin/') && !path.startsWith('/api/admin/account'))
-      window.dispatchEvent(new Event('session-check'))
+    // The live stream owns its fallback poll. Only that stream can tell
+    // whether this response still belongs to the current connection.
+    if (
+      response.status === 401 &&
+      path.startsWith('/api/admin/') &&
+      !path.startsWith('/api/admin/account') &&
+      path !== '/api/admin/overview'
+    )
+      window.dispatchEvent(new Event('session-ended'))
     const message =
       typeof value?.message === 'string' && !/^[a-z_]+$/.test(value.message)
         ? value.message

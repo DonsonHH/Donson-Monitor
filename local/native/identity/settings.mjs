@@ -291,7 +291,7 @@ export function settings(s, devices) {
       }
       return { state: project({ ...state, ...patch }), changed: changes.length > 0 }
     })
-    if (result.changed) await s.fleet?.invalidate?.()
+    if (result.changed) await s.refreshPolicies()
     return result.state
   }
   s.api.route('GET', '/api/public/settings', 'public', publicSettings)

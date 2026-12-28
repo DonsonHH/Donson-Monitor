@@ -2,7 +2,6 @@ import { Component, lazy, Suspense, useLayoutEffect, type ReactNode } from 'reac
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { GlassSurfaceProvider, GlassButton, setGlassTempo } from '@/components/liquid-glass'
-import { GlassToaster } from '@/components/liquid-glass/glass-toast'
 import { PublicFrame, applyTheme, readTheme, NotFound } from './app/shell'
 import { Loading, mainButton } from './app/ui'
 import { StreamProvider } from './app/stream'
@@ -81,15 +80,6 @@ function App() {
             </Routes>
           </Suspense>
         </div>
-        <GlassToaster
-          title="操作提示"
-          side="bottom"
-          align="start"
-          className="max-[800px]:!bottom-[108px]"
-          gather={false}
-          maxVisible={2}
-          labels={{ less: '收起', clear: '清空' }}
-        />
       </Boundary>
     </GlassSurfaceProvider>
   )

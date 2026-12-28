@@ -68,6 +68,7 @@ export function Apply({
   pending = '保存中',
   success = '已保存',
   resetKey,
+  onFailure,
 }: {
   children?: string
   action: () => Promise<unknown>
@@ -75,6 +76,7 @@ export function Apply({
   pending?: string
   success?: string
   resetKey?: unknown
+  onFailure?: (message: string) => void
 }) {
   return (
     <GlassActionButton
@@ -87,7 +89,9 @@ export function Apply({
       resetAfter={1300}
       resetKey={resetKey}
       onActionError={(e) => {
-        if (!(e instanceof Error && e.name === 'AbortError')) toast.error(describe(e))
+        if (e instanceof Error && e.name === 'AbortError') return
+        if (onFailure) onFailure(describe(e))
+        else toast.error(describe(e))
       }}
     >
       {children}

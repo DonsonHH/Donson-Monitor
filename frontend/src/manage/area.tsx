@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { Routes, Route, Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, UserRound, Server, Globe2, RadioTower, Bell, Settings2 } from 'lucide-react'
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass'
+import { GlassToaster } from '@/components/liquid-glass/glass-toast'
 import { StreamProvider, useIsSmall, useStream } from '@/app/stream'
 import {
   Brand,
@@ -15,8 +16,9 @@ import {
   GlassMenuItem,
   GlassMenuSeparator,
   NotFound,
+  skyButton,
 } from '@/app/shell'
-import { Loading, iconSize, Connection } from '@/app/ui'
+import { Loading, Connection } from '@/app/ui'
 import { AuthGate, useAccess } from './auth'
 import Machines from './machines'
 import '../styles/manage.css'
@@ -71,7 +73,6 @@ function Head({ active }: { active: string }) {
   }, [name])
   return (
     <header className="admin-head">
-      <Scene />
       <div className="wrap toolbar">
         <div className="wordmark">
           <Brand title="管理台" to="/admin/nodes" />
@@ -81,9 +82,19 @@ function Head({ active }: { active: string }) {
         <div className="actions">
           <Appearance />
           <GlassMenu>
-            <GlassMenuTrigger asChild>
-              <GlassButton aria-label="账号菜单" className={iconSize.md} icon={<UserRound />} />
-            </GlassMenuTrigger>
+            <GlassButtonGroup aria-label="账号和公开页" material="tinted" className={skyButton}>
+              <GlassMenuTrigger asChild>
+                <GlassButtonGroupItem aria-label="账号菜单" title="账号菜单" className="!px-2">
+                  <UserRound />
+                </GlassButtonGroupItem>
+              </GlassMenuTrigger>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem asChild className="!px-2">
+                <Link to="/" aria-label="公开页" title="公开页">
+                  <ArrowUpRight />
+                </Link>
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
             <GlassMenuContent align="end">
               <GlassMenuItem onSelect={() => go('/admin/settings/account')}>账号与安全</GlassMenuItem>
               <GlassMenuItem onSelect={() => go('/admin/settings/audit')}>审计记录</GlassMenuItem>
@@ -94,9 +105,6 @@ function Head({ active }: { active: string }) {
               </GlassMenuItem>
             </GlassMenuContent>
           </GlassMenu>
-          <GlassButton asChild aria-label="公开页" className={iconSize.md} icon={<ArrowUpRight />}>
-            <Link to="/" />
-          </GlassButton>
         </div>
       </div>
     </header>
@@ -109,6 +117,7 @@ function Workspace() {
     nav.find((n) => pathname === n.value || pathname.startsWith(n.value + '/'))?.value || nav[0].value
   return (
     <div className="admin-layout">
+      <Scene />
       <Head active={active} />
       <main id="main" className="admin-content">
         <div className="wrap work-area">
@@ -143,10 +152,19 @@ function Workspace() {
   )
 }
 function SignedIn() {
-  const { session } = useAccess()
+  const { streamEnded } = useAccess()
   return (
-    <StreamProvider session={session.csrf} admin>
+    <StreamProvider onRevoked={streamEnded}>
       <Workspace />
+      <GlassToaster
+        title="操作提示"
+        side="bottom"
+        align="start"
+        className="max-[800px]:!bottom-[108px]"
+        gather={false}
+        maxVisible={2}
+        labels={{ less: '收起', clear: '清空' }}
+      />
     </StreamProvider>
   )
 }

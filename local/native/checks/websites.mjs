@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { problem } from '../http.mjs'
 import { targetUrl } from './outbound.mjs'
 import { coverage } from './assignments.mjs'
+import { scanSeconds } from './schedule.mjs'
 import { requireValue, allowed, validName, parseId, numberIn, confirmedClients } from './validation.mjs'
 
 const editorDefaults = {
@@ -144,9 +145,30 @@ export function health(row, priority) {
   const useProbe = row.agent_probe_mode !== 'off' && row.agent_probe_status_enabled
   const probe = useProbe && (row.success || row.remote)
   const prefer = priority(row)
-  const current = prefer ? probe : (useProbe && row.success) || row.direct
+  // Retention can be shorter than a direct check interval. The summary is
+  // reset by the same configuration trigger that rotates the revision.
+  const retained =
+    !useProbe &&
+    !row.direct &&
+    row.last_checked_at &&
+    ['up', 'down'].includes(row.status) &&
+    Date.parse(row.last_checked_at) <= row.as_of.getTime() + 5000
+      ? {
+          checked_at: row.last_checked_at,
+          ok: row.status === 'up',
+          status_code: row.last_status_code,
+          latency_ms: row.last_latency_ms,
+          effective_reason: row.last_effective_reason,
+          source_type: 'worker',
+        }
+      : null
+  const current = prefer ? probe : (useProbe && row.success) || row.direct || retained
   const expiry = probe ? Date.parse(probe.checked_at) + span : null
-  const fresh = current && Date.parse(current.checked_at) + span > row.as_of.getTime()
+  const freshness =
+    current?.source_type === 'worker'
+      ? Math.max(span, 1000 * (row.interval_sec + scanSeconds + (row.timeout_sec || 0) + 5))
+      : span
+  const fresh = current && Date.parse(current.checked_at) + freshness > row.as_of.getTime()
   const status = !row.enabled ? 'paused' : !fresh ? 'pending' : current.ok ? 'up' : 'down'
   const why = !row.enabled
     ? 'paused'
@@ -206,17 +228,69 @@ function numberQuery(url, key, fallback, max) {
   requireValue(numberIn(value, 1, max), '时间范围或条数无效')
   return value
 }
+// A boundary names a visible check, including its tie-breaker, without exposing
+// the global sequence or the private revision. Preserve PostgreSQL microseconds.
+function boundary(url) {
+  const token = url.searchParams.get('before')
+  if (token === null) return null
+  const parts = token.split('/')
+  const instant = /^[12]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/
+  requireValue(
+    parts.length === 3 &&
+      /^[a-f0-9]{64}$/.test(parts[2]) &&
+      parts
+        .slice(0, 2)
+        .every(
+          (v) =>
+            instant.test(v) &&
+            Number.isFinite(Date.parse(v)) &&
+            new Date(v).toISOString().slice(0, 19) === v.slice(0, 19),
+        ),
+    '检查记录页码无效',
+  )
+  return { asOf: parts[0], stamp: parts[1], hash: parts[2] }
+}
+function logPage(row, limit, scope) {
+  const checks = row.checks ?? []
+  const end = checks[limit - 1]
+  const next =
+    checks.length > limit
+      ? [
+          row.as_of.toISOString(),
+          end.checked_at,
+          createHash('sha256').update(`${row.config_revision}:${end.seq}:${scope}`).digest('hex'),
+        ].join('/')
+      : null
+  return { checks: checks.slice(0, limit).map(visibleCheck), next }
+}
+// Exact totals, a small page for reading and a separately bounded chart. In a
+// dense range prefer failures and slow requests, and retain both endpoints.
+const trendQuery = `
+  select jsonb_agg(jsonb_build_array(checked_at,latency_ms,ok) order by checked_at,id)
+  from (
+    select *,row_number() over(partition by bucket order by ok,latency_ms desc nulls last,id) as rank
+    from (
+      select checked_at,id,ok,latency_ms,ntile(718) over ordered as bucket,
+        row_number() over ordered as pos,count(*) over() as total
+      from history window ordered as (order by checked_at,id)
+    ) numbered
+  ) ranked
+  where total<=720 or rank=1 or pos=1 or pos=total`
 export function websiteRoutes(s, priority, runDirect) {
   const { pool, api } = s
-  async function read(id, admin, url = new URL(s.origin)) {
+  async function read(id, admin, url = new URL(s.origin), db = pool) {
     const hours = numberQuery(url, 'hours', 24, 168)
     const limit = id ? numberQuery(url, 'limit', 120, 500) : 48
-    const { rows } = await pool.query(
+    const before = id ? boundary(url) : null
+    const asOf = before?.asOf ?? s.snapshot ?? new Date().toISOString()
+    const scope = `${admin ? 'admin' : 'public'}:${id}:${hours}:${new Date(asOf).toISOString()}`
+    const trend = !!id && !before && url.searchParams.get('trend') === '1'
+    const { rows } = await db.query(
       `with selected as materialized (
      select wm.*,exists(select 1 from jsonb_to_recordset($5::jsonb) p(id bigint,sha256 text)
        where p.id=wm.id and p.sha256=encode(sha256(convert_to(wm.url,'UTF8')),'hex')) as pinned
      from website_monitors wm where ($1::bigint is null or wm.id=$1) and ($2 or not wm.hidden)
-   ) select m.*,${observationFields},h.samples,h.successes,h.checks
+   ) select m.*,${observationFields},h.samples,h.successes,h.checks,h.valid_boundary,h.trend
    from selected m cross join (select coalesce($6::timestamptz,now()) as as_of) instant ${recentObservations}
    left join lateral (
      with history as materialized (
@@ -225,19 +299,48 @@ export function websiteRoutes(s, priority, runDirect) {
          and w.checked_at>=instant.as_of-$3*interval '1 hour' and w.checked_at<=instant.as_of+interval '5 seconds'
          and case when m.agent_probe_mode='off' or not m.agent_probe_status_enabled then w.source_type='worker'
           when m.pinned then w.source_type='agent' else true end
+     ), marker as (
+       select checked_at,id from history where checked_at=$7::timestamptz
+         and encode(sha256(convert_to(m.config_revision::text||':'||id::text||':'||$8::text,'UTF8')),'hex')=$9
      )
      select count(*)::int as samples, count(*) filter(where ok)::int as successes,
+       ($7::timestamptz is null or exists(select 1 from marker)) as valid_boundary,
+       ${trend ? `(${trendQuery})` : 'null'} as trend,
        (select jsonb_agg(to_jsonb(t) order by checked_at desc,id desc) from
-        (select * from history order by checked_at desc,id desc limit $4) t) as checks from history
+        (select id, id::text as seq, to_char(checked_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as checked_at,
+            ok,latency_ms,effective_reason,status_code,source_type from history where $7::timestamptz is null or
+          (checked_at,id)<(select checked_at,id from marker)
+         order by history.checked_at desc,id desc limit $4) t) as checks from history
    ) h on true
    order by m.sort_order,m.id`,
-      [id, admin, hours, limit, JSON.stringify(s.websitePolicy), s.snapshot ?? null],
+      [
+        id,
+        admin,
+        hours,
+        id ? limit + 1 : limit,
+        JSON.stringify(s.websitePolicy),
+        asOf,
+        before?.stamp ?? null,
+        scope,
+        before?.hash ?? null,
+      ],
     )
+    if (id && !rows[0]) throw notFound()
+    if (before) {
+      if (!rows[0].valid_boundary) throw problem(409, 'page_expired', '检查记录已变化，请返回最新记录')
+      return logPage(rows[0], limit, scope)
+    }
     const assignments =
-      admin && rows.some((row) => row.enabled && row.agent_probe_mode !== 'off') ? await coverage(pool) : null
+      admin && rows.some((row) => row.enabled && row.agent_probe_mode !== 'off') ? await coverage(db) : null
     if (id) {
-      if (!rows[0]) throw notFound()
-      return site(rows[0], admin, priority, assignments)
+      const row = rows[0]
+      return {
+        ...site(row, admin, priority, assignments),
+        ...logPage(row, limit, scope),
+        as_of: row.as_of,
+        series: createHash('sha256').update(row.config_revision).digest('hex').slice(0, 20),
+        ...(trend && { trend: row.trend ?? [] }),
+      }
     }
     return {
       as_of: rows[0]?.as_of ?? s.snapshot ?? new Date().toISOString(),
@@ -275,17 +378,9 @@ export function websiteRoutes(s, priority, runDirect) {
       next: rows.length > 60 ? String(rows[59].id) : null,
     }
   })
-  async function refreshPolicies() {
-    // The configuration and audit have already committed. A failed refresh is
-    // recoverable on the next policy poll and must not prompt a second creation.
-    try {
-      await s.fleet.invalidate()
-    } catch {
-      console.error('Website policy refresh unavailable')
-    }
-  }
+  const refreshPolicies = s.refreshPolicies
   api.route('POST', base, 'session', async (ctx) => {
-    const id = await transaction(pool, async (db) => {
+    const result = await transaction(pool, async (db) => {
       const config = await configuration(db, ctx.body)
       await db.query(`select pg_advisory_xact_lock(${locks.websites})`)
       const {
@@ -296,14 +391,14 @@ export function websiteRoutes(s, priority, runDirect) {
         [...editorValues(config), config.enabled ? 'pending' : 'paused'],
       )
       await s.audit(ctx, 'website_add', String(row.id), db)
-      return Number(row.id)
+      return read(Number(row.id), true, undefined, db)
     })
     await refreshPolicies()
-    return read(id, true)
+    return result
   })
   api.route('PATCH', base + '/:id', 'session', async (ctx) => {
     const id = parseId(ctx.params.id)
-    await transaction(pool, async (db) => {
+    const result = await transaction(pool, async (db) => {
       const {
         rows: [old],
       } = await db.query('select * from website_monitors where id=$1 for update', [id])
@@ -314,9 +409,10 @@ export function websiteRoutes(s, priority, runDirect) {
         [id, ...editorValues(config)],
       )
       await s.audit(ctx, 'website_edit', String(id), db)
+      return read(id, true, undefined, db)
     })
     await refreshPolicies()
-    return read(id, true)
+    return result
   })
   api.route('DELETE', base + '/:id', 'sensitive', async (ctx) => {
     const id = parseId(ctx.params.id)

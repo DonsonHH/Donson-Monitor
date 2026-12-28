@@ -28,10 +28,13 @@ export function directChecks(s, priority, io, signal) {
     if (!allow) return 0
     const { rows } = await s.pool.query(
       `select m.* from website_monitors m
-     left join lateral (select max(checked_at) as last_at from website_checks
-       where monitor_id=m.id and config_revision=m.config_revision and source_type='worker') d on true
+     left join lateral (select coalesce(max(checked_at),
+       case when (m.agent_probe_mode='off' or not m.agent_probe_status_enabled)
+         and m.last_checked_at<=now()+interval '5 seconds' then m.last_checked_at end) as last_at from website_checks
+       where monitor_id=m.id and config_revision=m.config_revision and source_type='worker'
+         and checked_at<=now()+interval '5 seconds') d on true
      where m.enabled and ($1::bigint is null or m.id=$1)
-       and (d.last_at is null or d.last_at<=now()-greatest(1,m.interval_sec-30)*interval '1 second')
+       and (d.last_at is null or d.last_at<=now()-m.interval_sec*interval '1 second')
        and (m.agent_probe_mode='off' or not m.agent_probe_status_enabled or not exists(
          select 1 from website_checks w where w.monitor_id=m.id and w.config_revision=m.config_revision
           and w.source_type='agent' and w.ok and w.checked_at<=now()+interval '5 seconds'

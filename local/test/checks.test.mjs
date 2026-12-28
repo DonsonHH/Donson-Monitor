@@ -89,6 +89,7 @@ async function fixture(t, io = {}) {
     online,
     audits: async () => (await call('GET', '/api/admin/audit')).entries,
     checks: app.services.checks,
+    pool,
     call,
     invalidations: () => invalidations,
     get: (path, status, guest) => call('GET', path, undefined, status, guest),
@@ -307,6 +308,105 @@ test('owners can change a subset of alert rules atomically and keep disabled rul
   assert.ok((await audits()).some((item) => item.action === 'load_edit'))
 })
 
+test('direct checks respect their interval, stay fresh through the next scan, and survive short retention', async (t) => {
+  let requests = 0
+  const { checks, post, get, owner } = await fixture(t, {
+    testing: true,
+    lookup: async () => [{ address: '8.8.4.4' }],
+    request: async () => {
+      requests++
+      return { status: 200 }
+    },
+  })
+  const intervals = [60, 180, 300, 86400]
+  for (const seconds of intervals)
+    await post(root, {
+      name: `Every ${seconds}`,
+      url: label + seconds,
+      interval_sec: seconds,
+      timeout_sec: 30,
+      grace_period_sec: 30,
+    })
+  await checks.tick({ checksOnly: true })
+  assert.equal(requests, 4)
+  await owner.query(`update website_checks w set checked_at=now()-(m.interval_sec-5)*interval '1 second'
+    from website_monitors m where w.monitor_id=m.id`)
+  await owner.query(
+    `update website_monitors m set last_checked_at=w.checked_at from website_checks w where w.monitor_id=m.id`,
+  )
+  await owner.query(
+    "insert into settings(key,value) values ('record_preserve_time','1') on conflict(key) do update set value='1'",
+  )
+  await checks.tick()
+  assert.equal(requests, 4, 'scanning more often must not over-poll')
+  assert.equal((await owner.query('select 1 from website_checks')).rowCount, 3)
+  await checks.tick({ checksOnly: true })
+  assert.equal(requests, 4, 'a pruned row must not reset a daily schedule')
+  const daily = (await get(publicSites)).websites.at(-1)
+  assert.equal(daily.samples, 0)
+  assert.equal(daily.status, 'up')
+  await owner.query(`update website_checks w set checked_at=now()-(m.interval_sec+41)*interval '1 second'
+    from website_monitors m where w.monitor_id=m.id`)
+  assert.equal((await get(publicSites)).websites.filter((row) => row.status === 'up').length, 4)
+  await checks.tick({ checksOnly: true })
+  assert.equal(requests, 7)
+  await owner.query(
+    "update website_monitors set last_checked_at=now()-interval '25 hours' where interval_sec=86400",
+  )
+  assert.equal((await get(publicSites)).websites.at(-1).status, 'pending')
+  await checks.tick({ checksOnly: true })
+  assert.equal(requests, 8)
+})
+
+test('a short history window does not discard the last fresh remote success or start early confirmations', async (t) => {
+  let sent = 0
+  const { owner, checks, get, post } = await fixture(t, {
+    testing: true,
+    lookup: async () => [{ address: '8.8.4.4' }],
+    request: async () => {
+      sent++
+      return { status: 200 }
+    },
+  })
+  const site = await post(root, {
+    name: 'Daily',
+    url: label,
+    agent_probe_mode: 'country_auto',
+    interval_sec: 86400,
+  })
+  await owner.query(
+    "insert into settings(key,value) values ('record_preserve_time','1') on conflict(key) do update set value='1'",
+  )
+  await owner.query(
+    `insert into website_checks(monitor_id,config_revision,checked_at,ok,source_type,latency_ms)
+    select $1::bigint,$2::uuid,now()-n*interval '1 hour',n>2,'agent',n from generate_series(2,6)n
+    union all select $1,$2,now()-interval '4 hours',false,'worker',5`,
+    [site.id, site.config_revision],
+  )
+  await checks.tick()
+  const view = await get(publicSites + '/' + site.id)
+  assert.equal(view.status, 'up')
+  assert.equal(view.last_latency_ms, 3)
+  assert.equal(view.fallback_check?.ok, false)
+  assert.equal((await owner.query('select id from website_checks')).rowCount, 3)
+  await checks.tick({ checksOnly: true })
+  assert.equal(sent, 0)
+})
+
+test('a website edit returns its transaction snapshot without a fallible second read', async (t) => {
+  const { pool, owner, post, patch } = await fixture(t)
+  const query = pool.query.bind(pool)
+  pool.query = (text, ...args) => {
+    if (String(text).includes('with selected as materialized')) throw Error('post-commit read unavailable')
+    return query(text, ...args)
+  }
+  const site = await post(root, { name: 'First', url: label, agent_probe_mode: 'country_auto' })
+  const edited = await patch(root + '/' + site.id, { name: 'Second', config_revision: site.config_revision })
+  assert.equal(edited.name, 'Second')
+  assert(edited.probe_assignment.assigned > 0)
+  assert.equal((await owner.query('select 1 from website_monitors')).rowCount, 1)
+})
+
 test('scheduler coalesces runs, bounds probes, prunes expired data and never schedules sandbox output', async (t) => {
   let active = 0,
     peak = 0,
@@ -341,8 +441,12 @@ test('scheduler coalesces runs, bounds probes, prunes expired data and never sch
     [{ bucket: 'locked' }],
   )
   assert.equal((await get(publicSites)).websites.filter((row) => row.status === 'up').length, 6)
+  const { pruned, last_pruned_at } = checks.status()
   await checks.tick()
   assert.equal(requests, 6)
+  assert.equal(checks.status().pruned, pruned)
+  assert(Date.parse(last_pruned_at) > 0)
+  assert.equal(checks.status().last_pruned_at, last_pruned_at)
 })
 
 test('alerting confirms offline intervals, preserves per-target cooldowns and reconciles a remote recovery once', async (t) => {
@@ -681,6 +785,58 @@ test('archived dates are relative to the receipt and the scheduler stays off', a
   assert.equal(row.fallback_check, null)
   assert.equal((await fetch(origin + root)).status, 423)
   assert.equal(await app.services.checks.tick(), false)
+})
+
+test('a full-day website trend and all log pages cover the same visible generation and tied timestamps', async (t) => {
+  const { owner, get, post, patch } = await fixture(t)
+  const site = await post(root, { name: 'Day', url: label, hide_url: true })
+  await owner.query(
+    `insert into website_checks(monitor_id,config_revision,checked_at,ok,latency_ms,source_type)
+      select $1,$2,now()-((i/2)*120+10)*interval '1 second',i<>950,i,'worker'
+        from generate_series(0,1439) i`,
+    [site.id, site.config_revision],
+  )
+  await owner.query(
+    `insert into website_checks(monitor_id,checked_at,ok,latency_ms) values($1,now(),false,55555)`,
+    [site.id],
+  )
+  const path = `${publicSites}/${site.id}?hours=24&limit=48`
+  const first = await get(path + '&trend=1', 200, true)
+  assert.equal(first.samples, 1440)
+  assert.equal(first.successes, 1439)
+  assert.equal(first.checks.length, 48)
+  assert(first.trend.length <= 720 && first.trend.length > 360)
+  assert(Date.parse(first.as_of) - Date.parse(first.trend[0][0]) > 23.9 * 3600_000)
+  assert(Date.parse(first.as_of) - Date.parse(first.trend.at(-1)[0]) < 60_000)
+  assert(first.trend.some(([, latency, ok]) => !ok && latency === 950))
+  assert.doesNotMatch(JSON.stringify(first), /example\.org|config_revision|source_client|agent_probe|55555/)
+  const fetchPage = (cursor) => path + '&before=' + encodeURIComponent(cursor)
+  const seen = first.checks.map((r) => r.latency_ms)
+  await owner.query(
+    `insert into website_checks(monitor_id,config_revision,checked_at,ok,latency_ms)
+      values($1,$2,now(),true,45678)`,
+    [site.id, site.config_revision],
+  )
+  let page = first
+  for (let i = 0; page.next && i < 32; i++) {
+    page = await get(fetchPage(page.next), 200, true)
+    assert.deepEqual(Object.keys(page).sort(), ['checks', 'next'])
+    seen.push(...page.checks.map((r) => r.latency_ms))
+  }
+  assert.equal(page.next, null)
+  assert.deepEqual(
+    seen.toSorted((a, b) => a - b),
+    Array.from({ length: 1440 }, (_, i) => i),
+  )
+  await get(fetchPage('bad cursor'), 400, true)
+  await get(fetchPage(first.next).replace('hours=24', 'hours=1'), 409, true)
+  await patch(root + '/' + site.id, { url: 'https://other.example.org/' })
+  await get(fetchPage(first.next), 409, true)
+  const updated = await get(path + '&trend=1', 200, true)
+  assert.equal(updated.samples, 0)
+  assert.deepEqual(updated.trend, [])
+  await patch(root + '/' + site.id, { hidden: true })
+  await get(fetchPage(first.next), 404, true)
 })
 
 test('history cursor splits tied check times at insertion boundaries and keeps prior generations separate', async (t) => {

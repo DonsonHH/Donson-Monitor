@@ -231,12 +231,13 @@ function System() {
         >
           <Rows
             rows={[
-              ['上次开始', date(s.checks?.last_started_at)],
-              ['上次结束', date(s.checks?.last_finished_at)],
-              ['检查网站', num(s.checks?.checked)],
-              ['发出告警', num(s.checks?.alerts)],
-              ['清理过期记录', num(s.checks?.pruned)],
-              ['服务版本', '3.0.0'],
+              ['最近扫描开始', date(s.checks?.last_started_at)],
+              ['最近扫描结束', date(s.checks?.last_finished_at)],
+              ['本次直检', num(s.checks?.checked)],
+              ['最近一轮告警', num(s.checks?.alerts)],
+              ['最近清理时间', date(s.checks?.last_pruned_at)],
+              ['清理条数', s.checks?.last_pruned_at ? num(s.checks.pruned) : '—'],
+              ['服务版本', s.version || '—'],
             ]}
           />
           {s.checks?.last_error && <ErrorLine message={s.checks.last_error} />}

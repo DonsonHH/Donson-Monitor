@@ -339,6 +339,36 @@ test('settings are revision guarded, validated and redacted at every read bounda
   assert.deepEqual(race.map((r) => r.status).sort(), [200, 409])
 })
 
+test('committed preferences survive a failed live refresh and retry without a second write', async (t) => {
+  let attempts = 0
+  const { request, login, asSession, db } = await lab(t, 'refresh', {
+    modules: {
+      identity: createIdentity,
+      fleet: () => ({
+        invalidate() {
+          if (++attempts === 1) throw Error('temporary database failure')
+        },
+      }),
+    },
+  })
+  const session = await asSession(await login())
+  const read = async () => (await request('admin/settings', { session })).json()
+  const { revision } = await read()
+  const res = await request('admin/settings', {
+    session,
+    method: 'PATCH',
+    data: { revision, values: { site_title: 'Committed once' } },
+  })
+  assert.equal(res.status, 200)
+  const saved = await res.json()
+  assert.equal(saved.values.site_title, 'Committed once')
+  assert.notEqual(saved.revision, revision)
+  assert.equal((await read()).revision, saved.revision)
+  for (let i = 0; i < 60 && attempts < 2; i++) await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(attempts, 2)
+  assert.equal((await db.query("select 1 from audit_logs where action='settings_changed'")).rowCount, 1)
+})
+
 test('system diagnostics are admin-only, return measured resource usage and clear on restart', async (t) => {
   const { request, login, asSession, restart, password, jwt } = await lab(t, 'resources')
   const session = await asSession(await login())
@@ -347,6 +377,7 @@ test('system diagnostics are admin-only, return measured resource usage and clea
   assert.equal(res.status, 200)
   assert.match(res.headers.get('cache-control'), /no-store/)
   const info = await res.json()
+  assert.match(info.version, /^\d+\.\d+\.\d+$/)
   assert.ok(info.uptime >= 0 && info.cpuSeconds > 0 && info.memory.rss >= info.memory.heap)
   assert.ok(info.database.bytes >= info.database.historyBytes && info.database.historyBytes > 0)
   assert.match(info.database.version, /^\d+\.\d+/)

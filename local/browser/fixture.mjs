@@ -9,7 +9,12 @@ const result = await fetch(origin + '/api/public/bootstrap', { redirect: 'error'
 assert.equal(result.headers.get('x-monitor-mode'), 'preview')
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: process.env.MONITOR_TEST_GPU === '1' ? ['--enable-gpu'] : ['--disable-webgl', '--disable-gpu'],
+  args:
+    process.env.MONITOR_TEST_GPU === '1'
+      ? ['--enable-gpu']
+      : process.env.MONITOR_TEST_GPU === 'software'
+        ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']
+        : ['--disable-webgl', '--disable-gpu'],
 })
 const faults = []
 export async function context(
@@ -28,6 +33,9 @@ export async function context(
     serviceWorkers: 'block',
   })
   ctx.setDefaultTimeout(12000)
+  // A full document navigation tears down the previous graphics context.
+  // Leave ordinary input and API deadlines independent of the driver.
+  if (process.env.MONITOR_TEST_GPU === '1') ctx.setDefaultNavigationTimeout(35000)
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url())
     if (u.origin === origin || ['data:', 'blob:'].includes(u.protocol)) return r.continue()
@@ -43,7 +51,9 @@ export async function context(
   return ctx
 }
 export async function login(page) {
-  await page.goto(origin + '/admin', { waitUntil: 'domcontentloaded' })
+  const link = page.getByRole('link', { name: '管理', exact: true })
+  if (page.url() === origin + '/') await link.click()
+  else await page.goto(origin + '/admin', { waitUntil: 'domcontentloaded' })
   await page.getByRole('heading', { name: '管理员登录' }).waitFor()
   await page.getByLabel('账号', { exact: true }).fill(state.username)
   const password = page.getByLabel('密码', { exact: true })

@@ -1,4 +1,5 @@
 import { settings } from './settings.mjs'
+import metadata from '../../package.json' with { type: 'json' }
 import { accounts } from './account.mjs'
 import { record, auditPage } from './audit.mjs'
 import { attempts } from './attempts.mjs'
@@ -17,6 +18,7 @@ async function system(s) {
   const { rss, heapUsed } = process.memoryUsage(),
     { user, system } = process.cpuUsage()
   return {
+    version: metadata.version,
     uptime: Math.floor(process.uptime()),
     memory: { rss, heap: heapUsed },
     cpuSeconds: (user + system) / 1e6,

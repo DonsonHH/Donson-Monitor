@@ -123,6 +123,10 @@ export interface Website {
   samples: number
   successes: number
   checks: Check[]
+  next?: string | null
+  series?: string
+  as_of?: string
+  trend?: [string, number | null, boolean][]
 }
 export interface ManagedSite extends Website {
   url: string
@@ -187,6 +191,7 @@ export type Audit = {
   next: string | null
 }
 export type SystemInfo = {
+  version?: string
   uptime: number
   memory: { rss: number; heap: number }
   cpuSeconds: number
@@ -197,6 +202,7 @@ export type SystemInfo = {
     running: boolean
     last_started_at: string | null
     last_finished_at: string | null
+    last_pruned_at: string | null
     last_error: string | null
     checked: number
     alerts: number

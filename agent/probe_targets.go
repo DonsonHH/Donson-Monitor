@@ -17,6 +17,7 @@ var blockedPingTargetCIDRs = mustParseCIDRs(
 	"172.16.0.0/12",
 	"192.0.0.0/24",
 	"192.0.2.0/24",
+	"192.88.99.0/24",
 	"192.168.0.0/16",
 	"198.18.0.0/15",
 	"198.51.100.0/24",
@@ -27,6 +28,9 @@ var blockedPingTargetCIDRs = mustParseCIDRs(
 	"::1/128",
 	"100::/64",
 	"2001:db8::/32",
+	"2001::/23",
+	"2002::/16",
+	"3fff::/20",
 	"fc00::/7",
 	"fe80::/10",
 	"ff00::/8",
@@ -58,6 +62,8 @@ func isBlockedTargetIP(ip net.IP) bool {
 	}
 	if ip4 := ip.To4(); ip4 != nil {
 		ip = ip4
+	} else if v6 := ip.To16(); v6 == nil || v6[0]&0xe0 != 0x20 {
+		return true
 	}
 	for _, network := range blockedPingTargetCIDRs {
 		if network.Contains(ip) {

@@ -200,7 +200,11 @@ export async function checkTarget(site, io = {}) {
     // request, and an unsafe Location is a failure even in the usual 2xx-3xx range.
     if (location && status >= 300 && status < 400) {
       try {
-        const next = targetUrl(new URL(location, url).href)
+        // A fragment is never sent to the server. Validate the resolved network
+        // destination exactly as before, including credentials and all DNS answers.
+        const resolved = new URL(location, url)
+        resolved.hash = ''
+        const next = targetUrl(resolved.href)
         if (next.hostname !== url.hostname) await pin(next.hostname, signal, io.lookup)
       } catch {
         throw new TargetError('unsafe_redirect')
