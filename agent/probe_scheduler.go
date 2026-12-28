@@ -8,7 +8,10 @@ import (
 
 const maxConcurrentProbes = 4
 
-type probeRun struct{ cancel context.CancelFunc }
+type probeRun struct {
+	cancel  context.CancelFunc
+	started int64
+}
 
 func (s *pingReportState) close() {
 	if s == nil {
@@ -70,7 +73,7 @@ func (s *pingReportState) nextPingLocked() (PingTask, time.Time, bool) {
 	var due time.Time
 	found := false
 	for _, task := range s.tasks {
-		if task.ID <= 0 || s.pendingPing[task.ID] != nil || s.runningPing[task.ID] != nil {
+		if task.ID <= 0 || s.runningPing[task.ID] != nil {
 			continue
 		}
 		candidate := time.Time{}
@@ -89,7 +92,7 @@ func (s *pingReportState) nextWebsiteLocked() (WebsiteProbeTask, time.Time, bool
 	var due time.Time
 	found := false
 	for _, task := range s.websiteTasks {
-		if task.ID <= 0 || s.pendingWebsites[task.ID] != nil || s.runningWebsites[task.ID] != nil {
+		if task.ID <= 0 || s.runningWebsites[task.ID] != nil {
 			continue
 		}
 		candidate := time.Time{}
@@ -124,7 +127,7 @@ func (s *pingReportState) launchDueProbes(now time.Time) time.Time {
 			s.preferWebsite = !s.preferWebsite
 		}
 		ctx, cancel := context.WithCancel(s.ctx)
-		run := &probeRun{cancel: cancel}
+		run := &probeRun{cancel: cancel, started: now.UnixMilli()}
 		s.activeProbes++
 		s.probeWorkers.Add(1)
 		if useWebsite {
@@ -156,7 +159,7 @@ func (s *pingReportState) runPingProbe(ctx context.Context, task PingTask, run *
 	if s.runningPing[task.ID] == run {
 		delete(s.runningPing, task.ID)
 		if ctx.Err() == nil {
-			s.queuePingResultsLocked([]PingResult{{TaskID: task.ID, Value: value}})
+			s.queuePingResultsLocked([]PingResult{{TaskID: task.ID, Value: value, MeasuredAt: run.started}})
 		}
 	}
 	s.activeProbes--
@@ -177,6 +180,7 @@ func (s *pingReportState) runWebsiteProbe(ctx context.Context, task WebsiteProbe
 	if s.runningWebsites[task.ID] == run {
 		delete(s.runningWebsites, task.ID)
 		if ctx.Err() == nil {
+			result.MeasuredAt = run.started
 			s.queueWebsiteResultsLocked([]WebsiteProbeResult{result})
 		}
 	}

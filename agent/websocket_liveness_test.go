@@ -273,6 +273,29 @@ func TestAUD24CloseInterruptsAnAlreadyBlockedWriter(t *testing.T) {
 	}
 }
 
+func TestUnchangedWebSocketPoliciesDoNotStarvePeriodicReports(t *testing.T) {
+	state := newPingReportState()
+	t.Cleanup(state.close)
+	conn, seen, _, heartbeats := livenessConnection(t, "policies")
+	done := startLivenessSession(t, conn, state, false)
+	deadline := time.After(5 * time.Second)
+	for i := 0; i < 2; i++ {
+		select {
+		case batch := <-seen:
+			if len(batch) != 1 || batch[0].ReportInterval != 3 {
+				t.Fatal("unexpected periodic report")
+			}
+		case err := <-done:
+			t.Fatalf("policy stream disconnected: %v", err)
+		case <-deadline:
+			t.Fatal("unchanged policies deferred periodic reports")
+		}
+	}
+	if heartbeats.Load() < 2 {
+		t.Fatal("expected multiple policy refreshes before the next report")
+	}
+}
+
 func TestAUD24HealthyResponsesRenewLiveness(t *testing.T) {
 	for _, mode := range []string{"responsive", "acks", "policies"} {
 		t.Run(mode, func(t *testing.T) {

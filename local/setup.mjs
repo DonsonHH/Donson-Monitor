@@ -3,19 +3,21 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { hashPassword } from '../worker/src/auth/password.ts'
+import { hashPassword } from './native/identity/password.mjs'
 import { connect } from './config.mjs'
 import { initialize } from './db.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const secret = () => randomBytes(32).toString('hex')
-const write = (file, data) => writeFile(file, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
+const write = (file, data) =>
+  writeFile(file, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
 
 async function privatePath(directory) {
   if (!isAbsolute(directory)) throw Error('Use an absolute path')
   const path = join(await realpath(dirname(resolve(directory))), basename(resolve(directory)))
   const offset = relative(await realpath(root), path)
-  if (!isAbsolute(offset) && !/^\.\.(?:[\\/]|$)/.test(offset)) throw Error('Choose a path outside the checkout')
+  if (!isAbsolute(offset) && !/^\.\.(?:[\\/]|$)/.test(offset))
+    throw Error('Choose a path outside the checkout')
   return path
 }
 

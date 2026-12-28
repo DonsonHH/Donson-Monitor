@@ -1,7 +1,9 @@
 # 来源与许可
 
-- 服务端、Go 探针、数据库结构与部分前端来源于 [kadidalax/cf-vps-monitor](https://github.com/kadidalax/cf-vps-monitor)。当前后端以 [v2.0.3 的提交 3d8b29b](https://github.com/kadidalax/cf-vps-monitor/commit/3d8b29b09f667aee25e2483e4b4c1d90da2cf75e) 为基础，另有本地存储、权限隔离、调度和探针优先策略的修改。原项目贡献者署名保留在 [LICENSE](LICENSE)。
-- [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass/tree/2107a389cc0afecacc98e94c3ebb935123eea4d9) 由 Bilal Abdullah Gürşen 提供。组件的 [MIT 许可](frontend/liquid-glass.MIT) 与 [文件摘要](frontend/liquid-glass.lock.json) 一并保留。
-- 概览地图由 `local/map.mjs` 使用 [world-atlas](https://github.com/topojson/world-atlas) 及 [Natural Earth](https://www.naturalearthdata.com/) 的公共领域地理数据生成。操作系统图标及旗帜资源沿用上游，相关商标属于各自权利人。
-- `agent/testdata/upstream-release.example.txt` 为上游构建契约测试的静态输入。它不在 GitHub Actions 工作流目录内。
-- 依赖项采用各自的许可证。演示截图中的节点和网站均为程序生成的示例。
+Donson Monitor 3.0 独立实现了页面、HTTP 路由、实时推送、监测调度和权限控制。保留以下来源的署名和许可。
+
+- [CF VPS Monitor](https://github.com/kadidalax/cf-vps-monitor/tree/3d8b29b09f667aee25e2483e4b4c1d90da2cf75e) 的 v2.0.3 用于核对探针行为和历史数据结构。Go 采集、协议、部分凭据与事务处理和兼容数据库定义来自该项目或其衍生版本。感谢原作者和贡献者。署名见 [LICENSE](LICENSE)。
+- [Liquid Glass UI 4.0.7](https://github.com/bilalgursen/liquid-glass/tree/64e81488d06060c6e5d3a4625a25d8fcf31afc0b) 由 Bilal Abdullah Gürşen 提供。保留 [MIT 许可](frontend/liquid-glass.MIT)、组件内声明和 [44 份源文件摘要](frontend/liquid-glass.lock.json)。
+- 图标使用 [Lucide](https://lucide.dev/)，按其 ISC 许可及随附的原始图标许可使用。其他依赖按各自的许可证分发。
+
+山景背景为本项目生成的插画。标志由 SVG 路径绘制。文档截图只包含程序生成的示例数据。

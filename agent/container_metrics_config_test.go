@@ -63,7 +63,7 @@ func TestContainerMetricsConfiguredCapacityPrecedence(t *testing.T) {
 		{"explicit CLI zero wins", "5024000000", []string{"--container-disk-total-bytes=0"}, -1},
 		{"explicit CLI overrides invalid environment", "not-bytes", []string{"--container-disk-total-bytes=7000000"}, 7000000},
 		{"last CLI wins", "5024000000", []string{"--container-disk-total-bytes=1", "--container-disk-total-bytes=2"}, 2},
-		{"largest counter accepted by Worker", "1000000000000000", nil, 1000000000000000},
+		{"largest counter accepted by the server", "1000000000000000", nil, 1000000000000000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			flags := containerDiskConfigFixture(t)

@@ -1,100 +1,83 @@
-# 自托管运维
+# 单机运行手册
 
-下列命令在 Linux 的源码根目录运行。先按 [README](../README.md) 安装依赖并完成构建。请使用专用、非 root 的服务账户。
+一台主机上运行一套 Web 服务和一个独立 PostgreSQL 17 集群。只发布 Web 的 HTTPS 入口。数据库用本地 Unix 套接字或回环地址，Web 进程只绑定 `127.0.0.1`。程序包、持久数据库、私有配置和异机备份分开保管。
 
-## 第一次部署
+## 全新安装
 
-1. 准备一个空的专用 PostgreSQL 17 集群，创建数据库 `monitor_local`。安装器要在集群内建立角色，初始化账号需有创建角色及管理此库的权限。安装器拒绝已有应用角色、已有 `clients` 表或同一集群里的其他业务数据库。不要填共享数据库、远程数据库或现有生产库。
-2. 准备一个仓库外、尚不存在的私有目录。以下示例的父目录必须已存在。将 HTTPS 地址改为自己的域名，末尾不要加斜杠。
+准备一个空的专用 PostgreSQL 17 集群。在该集群内创建名为 `monitor_local` 的空数据库。设置仅用于安装和备份的数据库所有者，初始化时须能创建角色、数据库对象和授权。示例使用 `postgres`，不要在共享集群运行。请使用普通操作系统用户执行 Node 命令，下面的示例目录应提前按需选择，并由该用户控制。
+
+```sh
+npm ci
+npm ci --prefix local
+npm run build
+node local/build.mjs ../monitor-3
+cd ../monitor-3
+sha256sum --check SHA256SUMS
+npm ci --prefix local --omit=dev --omit=optional --ignore-scripts
+node local/setup.mjs prepare "$HOME/monitor-secrets" https://monitor.example.org
+```
+
+把示例网址换成自己的规范 HTTPS 来源，末尾不带路径或斜杠。`prepare` 只创建新目录，生成独立的运行密钥、数据库角色密码、归档密钥和初始登录信息。目录必须位于程序目录以外。Linux 目录权限使用 `0700`，配置文件使用 `0600`。Windows 请使用当前账号专有的目录及 ACL。
+
+1. 用本地编辑器打开 `monitor-secrets/setup.json`。填入 `target` 中的本地数据库连接信息。默认 Web 端口为 `9462`，先确认可用。保留 `dedicated` 及生成的三个独立密钥。
+2. 执行以下命令。`install` 仅初始化空库并创建初始管理员。已存在角色或数据表时会拒绝重装。初始化失败后先检查错误和已有的运行配置。
+
+   ```sh
+   node local/setup.mjs install "$HOME/monitor-secrets"
+   MONITOR_CONFIG="$HOME/monitor-secrets/runtime.json" node local/server.mjs
+   ```
+
+3. 反向代理把该域名转发至 `http://127.0.0.1:9462`，保留原 `Host`、`Origin` 和 WebSocket 升级头。为 API 与 HTML 禁用共享缓存。仅对带内容哈希的静态资源设置长期缓存。清理传入的客户端地址头，并按[安全说明](../SECURITY.md)用可信来源地址覆盖。代理空闲超时应大于服务的 25 秒连接保活间隔，建议至少 75 秒。
+4. 在主机上确认以下请求均成功。首页与管理入口检查应通过真正的外部 HTTPS 地址完成。
+
+   ```sh
+   curl --fail -H 'Host: monitor.example.org' http://127.0.0.1:9462/api/setup/status
+   curl --fail -H 'Host: monitor.example.org' http://127.0.0.1:9462/api/public/bootstrap
+   ```
+
+5. 打开 `/admin`，用 `first-login.json` 中的账号与随机密码登录，修改初始密码并安全移除初始密码文件。建议启用双重验证，恢复码离线保存。在管理台创建节点并按[探针接入](../agent/README.md)完成绑定。
+6. 常驻运行时只让低权限服务用户读取 `runtime.json`。可用 systemd 的 `LoadCredential` 传入只读副本，服务的 `MONITOR_CONFIG` 指向该副本的绝对路径。工作目录固定在已校验版本，启动命令为 `node local/server.mjs`。数据库所有者配置与归档密钥不应交给 Web 服务。
+
+## 调度和监测结果
+
+新安装的 `runtime.json` 默认 `schedule` 为 `false`。确认目标和通知渠道后，按需改成 `true` 并重启 Web 进程。自动作业每 120 秒扫描到期目标、处理告警和分批清理。可在管理台的“设置 → 运行”查看上次执行、失败分类及资源占用。手动直检和测试通知都是即时操作，即使自动调度关闭也可能联系目标。
+
+- 一台节点只需一个探针，默认使用 WebSocket。上报、历史持久化、连通性检查和网站检查各有独立周期。采集端的本期上传、下载与主机账单可能采用不同口径。仪表盘总量为本期收发合计，节点详情另列额度统计方式。
+- 节点到期日按北京时间显示，填写纯日期时以该日北京时间零点为准。编辑其他信息会保留已存的到期时刻。采样和检查的时间按浏览器本地时间显示。
+- 直接检查支持 HTTP、HTTPS 和带端口的 TCP。按地区或指定节点分配远端检查时，目标会提供给对应探针。更换目标或关键检查条件会发放新的任务标识，过期结果不会并入新历史。
+- 每个探针按网站顺序最多接收 20 个有效目标。管理台提示未分配或部分未分配时，检查目标地址，调整顺序或改选空闲探针。重新排序会改变谁先取得剩余名额。新探针上报实际测量时间，旧探针缺少该字段时使用该批样本的时间。
+- 如需对部分网站使用远端优先，请由操作者将 `MONITOR_WEBSITE_POLICY` 指向权限为 `0600` 的绝对路径。文件是 JSON 数组，每项只包含数值 `id` 及 `sha256`，后者为数据库当前完整 URL 的 UTF-8 字节摘要，使用 64 位小写十六进制。按实际存储值计算，末尾斜杠也参与匹配。不要把目标或摘要提交到仓库。未设置此变量时采用普通判定。指定网站还须启用监测、远端检查和远端状态判定。变更文件后重启服务。启用优先规则后，备用直检单独展示，远端结果过期时等待复核。
+- 通知可独立关闭。只有选择并填妥渠道后才会实际投递。留空表示保留已存凭据，清除时勾选对应选项并保存。只有确认收件人允许时才能点测试发送。
+
+## 加密备份与隔离恢复
+
+备份命令使用安装时保留的所有者配置，以只读一致性快照读取 20 张表。包括账号、凭据状态、告警投递、探针任务映射、业务序列和历史数据。旧主题表仅供归档兼容，页面不执行其内容。`SIGNAL1` 归档逐段压缩并以 AES-256-GCM 加密和校验。只能写入新的绝对文件路径。一次运行失败留下的文件不得当作已完成的备份。
 
 ```sh
 umask 077
-export CONF="$HOME/.monitor-private"
-node local/setup.mjs prepare "$CONF" https://monitor.example.org
+export MONITOR_CONFIG="$HOME/monitor-secrets/setup.json"
+node local/operations.mjs inventory
+node local/operations.mjs backup "$HOME/monitor-backup-01.signal"
+sha256sum "$HOME/monitor-backup-01.signal"
 ```
 
-3. 在本机编辑 `$CONF/setup.json` 中的 `target`。地址只允许本机回环或绝对路径的 Unix 套接字。口令填在受保护文件里，勿放在命令行。端口字段 `port` 在顶层指 Web 服务端口，位于 `target` 内时指数据库端口。保留生成的随机密钥。安装前核实 `dedicated` 所声明的独立集群条件成立。
-4. 安装程序会生成权限受限的 `runtime.json`，并在同一数据库事务中初始化结构和首个管理员。若数据库连接失败，可在确认数据库仍为空后重试。再次执行不会重置已有管理员。首次口令在 `$CONF/first-login.json`，请通过本地安全编辑器读取。
+将归档复制到另一个故障域并复核文件摘要。`archiveKey` 用于解密归档，原 `jwt` 也用于恢复验证器信息。将二者和可选的网站策略分别放入受保护的离线保管库。不要将密钥与密文放在同一公开位置。文件摘要一致后仍须在隔离库验证恢复。
 
-```sh
-node local/setup.mjs install "$CONF"
-MONITOR_CONFIG="$CONF/runtime.json" node local/server.mjs
-```
+1. 准备**另一个新的专用集群**和空库。调用 `prepare` 生成独立的恢复目录。只在该目录的 `setup.json` 中填写隔离库的 `target`、原 `archiveKey` 和原 `jwt`。保留新生成的 `runtimePassword`。恢复已有账号时跳过 `install`。
+2. 运行以下命令。`init` 只创建结构和受限角色。重复恢复可重放更新的完整快照。未激活库才允许恢复，校验时检查表结构、摘要、序列及节点身份。
 
-5. 通过与 `origin` 一致的域名访问 `/login`。修改初始密码并启用双重验证，离线保管恢复码，移除已失效的首次口令文件。将 `setup.json` 另行加密保管。日常运行只需要 `runtime.json` 和其中指定的私有可写目录。不要把私有目录设为静态资源目录。
+   ```sh
+   export MONITOR_CONFIG="$HOME/restore-secrets/setup.json"
+   node local/operations.mjs init
+   node local/operations.mjs restore "$HOME/monitor-backup-01.signal"
+   node local/operations.mjs verify
+   ```
 
-`runtime.json` 默认 `schedule` 为 `false`。这会暂停定时任务、手动维护、通知测试和主动网站检查，并限制外部请求。核实网站目标、通知配置和网络权限后，可改为 `true` 并重启本站服务。运行一个调度实例即可，默认约每两分钟触发一次。不要再并行启动外部 Cron。
+3. 保留 `verify` 返回的 `snapshot` 和 `receipt`。在隔离库中比较表数、行数、权限和采样时间。需要只读复核页面时，单独创建私有 `runtime.json`，填入 `origin`、`port`、`dir` 绝对路径、原 `jwt`、`mode` 为 `candidate`、`schedule` 为 `false`、原样的 `snapshot`。`target` 指向隔离库，用户为 `cf_monitor_worker`，密码为该库新生成的 `runtimePassword`。用单独的回环端口和匹配的 `http://127.0.0.1:端口`，或独立的受保护 HTTPS 入口。只读模式拒绝登录、上报和实时连接。
+4. 日常恢复演练到此结束。灾难切换时先关闭旧写入端、排空探针请求、重做最终备份并重新恢复核验。确认不再有旧写入者后，在恢复目录的所有者配置中写入 `approvedSnapshot` 和 `approvedReceipt`，原样取自最后一次核验。执行 `node local/operations.mjs activate`。停掉只读候选，在运行配置中改用正式 HTTPS 来源和 `mode` 为 `live`，先关闭调度，启动新服务。核对探针、登录、公开范围、实时和历史后才按需开启调度。恢复命令不会自动创建运行配置或变更路由。
 
-### 入口和代理
+## 应用升级和回退
 
-服务只监听本机。通过隧道或反向代理终止 TLS，保留原始 `Host` 和 `Origin`，支持 WebSocket Upgrade，关闭 `/api/` 的代理缓存。只信任入口代理写入的 `CF-Connecting-IP`。代理必须覆盖访客提供的同名头，避免限流使用错误地址。一个直接面对访客的 Nginx 示例片段如下。如果前面还有 CDN，应先按其文档配置可信来源和真实地址。
+单实例把会话和实时连接保存在内存中，重启后管理员需要重新登录。新版在数据库中持有写入锁，避免第二个新版实例意外同时写入。旧版不认识这把锁，切换前仍须保证前一个进程已经退出。先在独立库验证实际安装结构和新旧写入，再做加密备份、恢复和版本清单校验。
 
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:9462;
-    proxy_http_version 1.1;
-    proxy_set_header Host $http_host;
-    proxy_set_header CF-Connecting-IP $remote_addr;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_read_timeout 3600s;
-}
-```
-
-上线后检查 `/api/setup/status` 中的 `provider` 为 `local-postgresql`，匿名请求 `/api/admin/clients` 返回 401，`/api/preview` 返回 404。打开两个浏览器窗口核对公开范围与退出行为。修改服务器的公开备注前，请确认其内容适合任何访客阅读。
-
-## 配置 Go 探针
-
-在后台添加节点。每个节点使用独立的密钥，生成的命令可能包含密钥，请在受信任的终端里运行，勿发到工单或公开日志。面板的默认安装脚本和发行文件来自上游 `kadidalax/cf-vps-monitor`。需要固定版本时在安装选项中指定标签，先验证签名或校验和。使用本仓库源码构建时，在 `agent/` 目录执行 `go build -o cf-monitor-agent .`，按 `./cf-monitor-agent -h` 查看本版本的运行参数。修改面板不会自动替所有远端机器升级探针。
-
-### 可选的探针优先策略
-
-网站需开启远端探针并允许其参与主状态判定。可额外将 `MONITOR_WEBSITE_POLICY` 设为权限为 0600 的绝对文件路径。内容为 JSON 数组，每项含整数 `id` 和对应完整目标 URL 的 UTF-8 SHA-256 小写十六进制摘要 `sha256`。URL 必须与数据库保存值逐字节相同。文件最多 4096 字节且最多 40 项，不需要时不设置此变量。启用前请先确认探针位置与任务范围。改址后原策略自动失配，需重新核对后再绑定。
-
-绑定后，主状态优先依据有效窗口内的远端结果。窗口取检查周期加 30 秒、宽限期和 180 秒中的最大值。过期时等待复核，备用检查失败独立显示。未经绑定的网站保持默认规则。请把策略和配置单独备份。
-
-## 备份与恢复
-
-后台的加密配置导出适合迁移配置。需要完整历史、节点身份和审计记录时，使用数据库备份工具。`setup.json` 中的归档密钥和会话密钥均需离线备份。丢失会话密钥可导致已有双重验证密文无法解密。
-
-```sh
-umask 077
-export MONITOR_CONFIG="$HOME/.monitor-private/setup.json"
-node local/operations.mjs backup "$HOME/monitor-$(date -u +%Y%m%d-%H%M%S).signal"
-```
-
-新版整库归档固定为 20 张表，包括 18 张业务表、通知投递状态和本地探针任务号映射。活动和已退役的任务号随数据保留。归档不包括外部代理配置、运行配置、策略文件、实时连接和 Durable Objects 本地文件。单独保护这些配置。不要复制正在写入的 SQLite 文件。
-
-归档使用 AES-256-GCM。保持副本和密钥分开，使用独立测试机或全新集群演练恢复。以下命令中，`MONITOR_CONFIG` 必须指向**恢复目标的专用配置**，保留原 `archiveKey` 与 `jwt`，更换目标数据库和运行角色口令。禁止使用现役库演练。
-
-```sh
-node local/operations.mjs init
-node local/operations.mjs restore /absolute/path/to/backup.signal
-node local/operations.mjs verify
-```
-
-比对表行数、序列与快照回执，并检查账户和现有探针身份。迁移验证默认要求至少一个节点。确认旧写入端已排空后，再把 `verify` 返回的 `snapshot` 和 `receipt` 分别写为 `approvedSnapshot` 与 `approvedReceipt`。执行 `node local/operations.mjs activate` 后用独立的运行配置启动目标。运行配置仅提供 `target`（用户 `cf_monitor_worker`）、`origin`、`port`、`dir`、`jwt`、`mode` 和 `schedule`。首次启用前先关闭调度。恢复工具拒绝覆盖已启用的数据库。
-
-## 升级与回退
-
-### 从早期 2.0.1 自托管版本升级
-
-仅适用于使用 [上一版自托管代码](https://github.com/DonsonHH/Donson-Monitor/commit/cefed9bbffa21f7628bd4d14b57c3c9cd8bc076281c84b47e8b501a12319fa36) 安装、已启用且已核验的专用 PostgreSQL 数据库。新安装不需要运行升级程序。原始云端数据库请单独规划导入，不能直接执行本节的命令。
-
-1. 在旧版目录用旧版 `local/operations.mjs backup` 导出 18 表归档，保存运行配置、策略及密钥。在单独的空集群用同一旧版本完成恢复和核验。新版恢复程序会拒绝不同表集的旧归档。
-2. 新版本构建到独立目录。先在不接收外部流量的副本演练。在正式维护窗口停止本站应用和所有写入端，保持数据库运行。确保管理配置指向目标专用库，权限为 0600。`check` 会暂时加锁并在同一事务中试运行后回滚，避开业务高峰。
-
-```sh
-export MONITOR_CONFIG="$HOME/.monitor-private/setup.json"
-node local/upgrade.mjs check
-node local/upgrade.mjs apply
-```
-
-3. 核对两个命令均返回 `unchanged: true`，且 `apply` 返回 `committed: true`。程序逐表比较原有字段内容与业务序列，保存旧版数据库函数，增加新字段和本地任务映射。遇到错误应先确认当前函数和版本，再决定下一步。
-4. 用原 `runtime.json` 启动新版。核验公开范围、匿名管理拒绝、登录、实时上报、网站检测和历史入库。旧版没有配置版本号的检查在「网站 → 编辑 → 过往记录」中查看，按原保留策略过期。新的可用率在收到当前配置的样本后开始计算。最后重新导出并在新集群验证 20 表归档。
-
-### 回退到原有应用
-
-如果需要回退，停止本站应用和其他写入，使用新版管理程序运行 `node local/upgrade.mjs rollback`，核验通过后用原运行配置启动旧应用。保留升级后已写入的记录、附加字段及当前数据库。不要恢复旧快照覆盖现库。
-
-再次升级时，先停写并在新版目录用相同管理配置运行 `node local/upgrade.mjs resume`。回退期间写入的旧格式网站检查保留在过往记录。`rollback` 和 `resume` 只支持执行过上述原地升级的数据库。
+升级兼容的本地部署时保留数据目录、运行密钥和现有配置。准备独立版本目录，停旧 Web、原子替换程序目录指针、启动新 Web。检查本机接口、外部资源哈希、探针重新上报、历史入库和检查调度。需要回退时只切回旧程序，保留最新数据库以及切换后的新增记录。跨数据库版本迁移须另做兼容验证。本工具不接管任意第三方云库。

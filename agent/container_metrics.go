@@ -16,7 +16,7 @@ import (
 	"github.com/shirou/gopsutil/v3/host"
 )
 
-// Match the Worker's counter limit so an accepted configuration is not
+// Match the server's counter limit so an accepted configuration is not
 // silently truncated when its JSON report reaches the server.
 const maxConfiguredContainerDiskTotalBytes = int64(1_000_000_000_000_000)
 
@@ -42,6 +42,8 @@ func (v *containerDiskTotalValue) Set(raw string) error {
 // Keep OS reads at this boundary so metric scope can be checked before a
 // filesystem or a physical sensor is sampled.
 type nodeMetricSource struct {
+	inventory  func(*BasicInfo)
+	sampleHost func(*Report, time.Time)
 	platform   string
 	root       string
 	partitions func(bool) ([]disk.PartitionStat, error)
@@ -51,6 +53,8 @@ type nodeMetricSource struct {
 }
 
 var nodeMetrics = nodeMetricSource{
+	inventory:  inventoryHost,
+	sampleHost: sampleHost,
 	platform:   runtime.GOOS,
 	root:       "/",
 	partitions: disk.Partitions,

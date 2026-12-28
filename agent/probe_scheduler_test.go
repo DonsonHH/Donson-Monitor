@@ -15,10 +15,61 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+func TestOfflineProbesKeepLatestMeasurementAndItsTime(t *testing.T) {
+	previous := resolvePublicIPsForPing
+	resolvePublicIPsForPing = func(context.Context, string) ([]net.IP, error) {
+		return nil, errors.New("synthetic failure")
+	}
+	defer func() { resolvePublicIPsForPing = previous }()
+	synctest.Test(t, func(t *testing.T) {
+		state := newPingReportState()
+		defer state.close()
+		state.applyPolicy(agentPolicy{
+			PingTasks:         []PingTask{{ID: 2, Type: "tcp", Target: "fixture.invalid:443", IntervalSec: 60}},
+			WebsiteProbeTasks: []WebsiteProbeTask{{ID: 3, Method: "TCP", URL: "tcp://fixture.invalid:443", IntervalSec: 60}},
+		})
+		read := func() Report {
+			synctest.Wait()
+			report := Report{Timestamp: time.Now().UnixMilli()}
+			state.appendDueResults(&report, time.Now())
+			if len(report.PingResults) != 1 || len(report.WebsiteProbeResults) != 1 {
+				t.Fatalf("expected one current result per task, got %d pings and %d websites", len(report.PingResults), len(report.WebsiteProbeResults))
+			}
+			return report
+		}
+		original := read()
+		state.retryReports([]Report{original})
+		time.Sleep(15*time.Minute + 13*time.Second)
+		synctest.Wait()
+		if len(state.takeRetryReports()) != 0 {
+			t.Fatal("retried a superseded result")
+		}
+		state.acknowledgeReports([]Report{original})
+		latest := read()
+		wire, err := json.Marshal(latest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Pings []map[string]any `json:"ping_results"`
+			Sites []map[string]any `json:"website_probe_results"`
+		}
+		if err := json.Unmarshal(wire, &result); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range []map[string]any{result.Pings[0], result.Sites[0]} {
+			if row["measured_at"] != float64(latest.Timestamp-13000) {
+				t.Errorf("wire measurement time = %v, want the latest check before reconnect", row["measured_at"])
+			}
+		}
+	})
+}
 
 func TestAUD30EveryTaskFitsInBoundedResultReports(t *testing.T) {
 	previousResolver, previousLog := resolvePublicIPsForPing, log.Writer()
@@ -589,7 +640,7 @@ func TestAUD23BasicReportsContinueWhileTwentyProbesTimeOut(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	preparer := &reportPreparer{lastBasicInfoAt: time.Now(), collect: func(interval int) Report {
-		return Report{CPU: 42, Timestamp: time.Now().UnixMilli(), ReportInterval: interval, Version: "fixture"}
+		return Report{CPU: new(float64(42)), Timestamp: time.Now().UnixMilli(), ReportInterval: interval, Version: "fixture"}
 	}}
 	go func() { done <- runWebSocketSession(conn, preparer, state, 3*time.Second, time.Second) }()
 	defer func() {

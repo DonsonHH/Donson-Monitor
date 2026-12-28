@@ -114,25 +114,14 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
   assert.equal(candidateBoot.status, 200)
   const restricted = JSON.parse(candidateBoot.data)
   assert.equal(restricted.clients.length, 9)
-  assert.equal(restricted.candidate_snapshot, counts.snapshot)
-  assert.deepEqual(
-    Object.keys(restricted.candidate_samples).sort(),
-    restricted.clients.map((c) => c.uuid).sort(),
-  )
+  assert.equal(restricted.snapshot, counts.snapshot)
   assert.ok(
-    Object.values(restricted.candidate_samples).every(
-      (r) => Number.isFinite(r.cpu) && r.time && !r.token && !r.remark,
-    ),
+    restricted.clients.every((node) => node.status === 'unknown' && node.latest?.time && !node.remark),
   )
-  assert.equal((await get('/')).data.includes('name="monitor-snapshot"'), true)
-  assert.equal((await get('/api/clients/report')).status, 503)
-  assert.equal((await get('/api/clients/report', { cpu: 45 })).status, 503)
-  assert.equal((await get('/api/login', { username: 'preview', password })).status, 503)
-  assert.equal((await get('/api/admin/cron/run', {})).status, 503)
-  assert.equal((await get('/__tick', {})).status, 503)
-  assert.equal((await get('/api/admin/clients')).status, 503)
+  assert.equal((await get('/api/clients/report', { cpu: 45 })).status, 423)
+  assert.equal((await get('/api/login', { username: 'preview', password })).status, 423)
+  assert.equal((await get('/api/admin/overview')).status, 423)
   assert.equal((await get('/api/preview')).status, 404)
-  assert.equal((await get('/api/ws/live-token')).status, 503)
   await live.close()
   live = undefined
   assert.equal((await operate(c, 'verify')).active, false)
@@ -146,14 +135,18 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
   )
   await target.query('alter role cf_monitor_worker reset default_transaction_read_only')
   live = await start(runtime)
+  await assert.rejects(
+    start({ ...runtime, port: await freePort() }).then((duplicate) => duplicate.close()),
+    /already in use/,
+  )
   for (const path of [
     '/api/admin/cron/run',
-    '/api/admin/test/sendMessage',
-    '/api/admin/websites/1/check',
     '/api/admin/maintenance/cleanup',
+    '/api/admin/test/sendMessage',
   ]) {
-    assert.equal((await get(path, {})).status, 503, path)
+    assert.equal((await get(path, {})).status, 404, path)
   }
+  assert.equal((await get('/api/admin/websites/1/check', {})).status, 401)
   assert.equal((await get('/api/preview')).status, 404)
   assert.equal((await get('/api/setup/database/init', {})).status, 404)
   assert.equal((await get('/__tick', {})).status, 404)
@@ -196,12 +189,13 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
     ),
   )
   // An owner can remove the last node. A restart must still allow them to add another one.
-  await target.query('select public.cfm_delete_clients((select jsonb_agg(uuid) from clients))')
-  live=await start(runtime)
-  assert.deepEqual(JSON.parse((await get('/api/public/bootstrap')).data).clients,[])
-  await live.close();live=undefined
+  await target.query('truncate public.clients cascade')
+  live = await start(runtime)
+  assert.deepEqual(JSON.parse((await get('/api/public/bootstrap')).data).clients, [])
+  await live.close()
+  live = undefined
   await target.query('delete from users')
-  await assert.rejects(start(runtime),/Missing owners/)
+  await assert.rejects(start(runtime), /Missing owners/)
   t.diagnostic(
     'Rechecked 20 digests, blocked changed rows and advanced sequences, restored post-login backup into a separate cluster.',
   )

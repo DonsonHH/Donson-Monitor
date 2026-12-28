@@ -17,7 +17,7 @@ import (
 
 func TestContainerMetricsUnknownReportJSON(t *testing.T) {
 	report := Report{
-		CPU: 17, RAM: 46612480, RAMTotal: 128000000,
+		CPU: new(float64(17)), RAM: new(int64(46612480)), RAMTotal: new(int64(128000000)),
 		BasicInfo: &BasicInfo{DiskTotal: 1055735824384, Uptime: 330000},
 	}
 	data, err := json.Marshal(report)
@@ -53,8 +53,10 @@ func containerMetricFixture(t *testing.T, mountinfo string) nodeMetricSource {
 		"proc/uptime":           "123.45 456.78\n",
 	})
 	return nodeMetricSource{
-		platform: "linux",
-		root:     root,
+		inventory:  func(info *BasicInfo) { info.MemTotal = 1024 },
+		sampleHost: func(r *Report, _ time.Time) { r.RAMTotal = new(int64(1024)) },
+		platform:   "linux",
+		root:       root,
 		partitions: func(all bool) ([]disk.PartitionStat, error) {
 			if !all {
 				t.Fatal("disk selection must see the actual mount list")
@@ -367,7 +369,7 @@ func TestContainerMetricsCollectorWiring(t *testing.T) {
 					t.Errorf("prepared report %s = %s, want null", name, fields[name])
 				}
 			}
-			if report.ReportInterval != 3 || report.Timestamp <= 0 || report.RAMTotal <= 0 {
+			if report.ReportInterval != 3 || report.Timestamp <= 0 || report.RAMTotal == nil || *report.RAMTotal <= 0 {
 				t.Error("normal interval, timestamp or memory collection was lost")
 			}
 		})

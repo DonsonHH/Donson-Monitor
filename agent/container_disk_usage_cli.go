@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 )
@@ -88,13 +87,13 @@ func parseDirectoryCollectorOptions(args []string, output io.Writer) (directoryC
 	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	// These three nonsecret inputs are the entire environment allowlist.
 	if !set["mount-include"] {
-		options.include = os.Getenv("CF_MONITOR_MOUNT_INCLUDE")
+		options.include = agentEnv("MOUNT_INCLUDE")
 	}
 	if !set["mount-exclude"] {
-		options.exclude = os.Getenv("CF_MONITOR_MOUNT_EXCLUDE")
+		options.exclude = agentEnv("MOUNT_EXCLUDE")
 	}
 	if !set["container-disk-total-bytes"] {
-		if value := strings.TrimSpace(os.Getenv("CF_MONITOR_CONTAINER_DISK_TOTAL_BYTES")); value != "" {
+		if value := strings.TrimSpace(agentEnv("CONTAINER_DISK_TOTAL_BYTES")); value != "" {
 			if err := options.total.Set(value); err != nil {
 				return options, err
 			}

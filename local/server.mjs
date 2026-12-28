@@ -1,7 +1,33 @@
+import { locks } from './native/locks.mjs'
 import { config, connect, identityCheck } from './config.mjs'
 import { readWebsitePolicy } from './probe-policy.mjs'
-import { serve } from './runtime.mjs'
+import { serve } from './native/serve.mjs'
 import { isAbsolute } from 'node:path'
+
+// The web process maintains live session and probe state in memory. Its database
+// connection holds a session-level lease so two installations cannot silently
+// become simultaneous writers. Losing that connection stops intake immediately.
+async function claimWriter(pool, onLoss) {
+  const db = await pool.connect()
+  let held = false
+  try {
+    db.once('error', onLoss)
+    const {
+      rows: [result],
+    } = await db.query(`select pg_try_advisory_lock(${locks.writer}) as ok`)
+    if (!result.ok) throw Error('Monitor database is already in use')
+    held = true
+    return () => {
+      db.off('error', onLoss)
+      db.release(true)
+    }
+  } finally {
+    if (!held) {
+      db.off('error', onLoss)
+      db.release(true)
+    }
+  }
+}
 export async function start(c) {
   if (
     c.target.user !== 'cf_monitor_worker' ||
@@ -12,10 +38,38 @@ export async function start(c) {
   )
     throw Error('Use a runtime-only configuration')
   const candidate = c.mode === 'candidate'
+  const address = new URL(c.origin)
+  if (
+    address.origin !== c.origin ||
+    (address.protocol !== 'https:' && !(candidate && c.origin === 'http://127.0.0.1:' + c.port))
+  )
+    throw Error('HTTPS origin required')
+  if (!Number.isInteger(c.port) || c.port < 1024 || c.port > 65535) throw Error('Invalid listening port')
   if (c.mode !== undefined && !candidate && c.mode !== 'live') throw Error('Unknown mode')
   if (candidate && (c.schedule !== false || !c.snapshot)) throw Error('Invalid candidate configuration')
   const pool = connect(c.target, { readOnly: candidate })
-  let app
+  let app,
+    release,
+    closing,
+    lost = false
+  function leaseLost() {
+    lost = true
+    console.error('Writer lease lost')
+    if (app)
+      void close().catch(() => {
+        process.exitCode = 1
+      })
+  }
+  function close() {
+    return (closing ??= (async () => {
+      try {
+        await app?.close()
+      } finally {
+        release?.()
+        await pool.end()
+      }
+    })())
+  }
   try {
     const {
       rows: [state],
@@ -48,7 +102,8 @@ export async function start(c) {
         }
       }
     }
-    await identityCheck(pool, c.jwt, { requireClients: candidate })
+    await identityCheck(pool, c.jwt, { requireClients: false })
+    if (!candidate) release = await claimWriter(pool, leaseLost)
     app = await serve({
       pool,
       dir: c.dir,
@@ -59,15 +114,10 @@ export async function start(c) {
       websitePolicy: candidate ? [] : await readWebsitePolicy(process.env.MONITOR_WEBSITE_POLICY),
       snapshot: candidate ? state.snapshot : undefined,
     })
-    return {
-      done: app.done,
-      async close() {
-        await app.close()
-        await pool.end()
-      },
-    }
+    if (lost) throw Error('Lost writer lease during startup')
+    return { done: app.done, close }
   } catch (e) {
-    await pool.end()
+    await close()
     throw e
   }
 }

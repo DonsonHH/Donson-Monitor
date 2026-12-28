@@ -105,7 +105,7 @@ async function currentMark(db) {
   check(rows.length === tables.length, 'watermark tables')
   rows.sort((a, b) => a.name.localeCompare(b.name, 'en'))
   const counts = Object.fromEntries(rows.map((r) => [r.name, Number(r.n)]))
-  check(counts.clients && counts.users, 'missing identities')
+  check(counts.users, 'missing owner')
   return {
     at: info.at,
     rows: counts,
@@ -217,7 +217,11 @@ async function reconcile(db, table, read, totals, manifest) {
   const patch = shape.filter((c) => !c.pk).map((c) => quote(c.name) + '=excluded.' + quote(c.name))
   const stageName = 'incoming_' + table
   await db.query(
-    'create temporary table ' + stageName + ' (like ' + relation(table) + ' including indexes) on commit drop',
+    'create temporary table ' +
+      stageName +
+      ' (like ' +
+      relation(table) +
+      ' including indexes) on commit drop',
   )
   let block = await read()
   while (block.startsWith('[')) {

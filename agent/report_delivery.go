@@ -74,25 +74,25 @@ func (s *pingReportState) pruneResultOrderLocked() {
 	s.websiteOrder = websiteOrder
 }
 
+// Keep one result per task across an outage. A newer measurement owns a fresh
+// sequence, so a late acknowledgement cannot release its slot.
 func (s *pingReportState) queuePingResultsLocked(results []PingResult) {
 	for _, result := range results {
-		if _, exists := s.pendingPing[result.TaskID]; exists {
-			continue
+		if _, exists := s.pendingPing[result.TaskID]; !exists {
+			s.pingOrder = append(s.pingOrder, result.TaskID)
 		}
 		s.nextResultID++
 		s.pendingPing[result.TaskID] = &queuedPingResult{result: result, sequence: s.nextResultID}
-		s.pingOrder = append(s.pingOrder, result.TaskID)
 	}
 }
 
 func (s *pingReportState) queueWebsiteResultsLocked(results []WebsiteProbeResult) {
 	for _, result := range results {
-		if _, exists := s.pendingWebsites[result.MonitorID]; exists {
-			continue
+		if _, exists := s.pendingWebsites[result.MonitorID]; !exists {
+			s.websiteOrder = append(s.websiteOrder, result.MonitorID)
 		}
 		s.nextResultID++
 		s.pendingWebsites[result.MonitorID] = &queuedWebsiteResult{result: result, sequence: s.nextResultID}
-		s.websiteOrder = append(s.websiteOrder, result.MonitorID)
 	}
 }
 

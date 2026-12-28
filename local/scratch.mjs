@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { setTimeout as wait } from 'node:timers/promises'
 export async function freePort() {
   const s = createServer()
   await new Promise((ok, no) => s.once('error', no).listen(0, '127.0.0.1', ok))
@@ -45,16 +46,31 @@ export async function scratch(parent = tmpdir()) {
     )
   if (win) {
     // The OS can deny a just-probed port to pg_ctl. Retry only after a confirmed clean socket failure.
-    for (let attempt=0;attempt<4;attempt++){
+    for (let attempt = 0; attempt < 4; attempt++) {
       const log = join(dir, attempt ? 'sandbox-' + attempt + '.log' : 'sandbox.log')
       try {
-        ctl('start','-l',log,'-o','-p '+config.port+' -h 127.0.0.1 -c shared_buffers=16MB -c max_connections=24')
+        ctl(
+          'start',
+          '-l',
+          log,
+          '-o',
+          '-p ' + config.port + ' -h 127.0.0.1 -c shared_buffers=16MB -c max_connections=24',
+        )
         break
       } catch (error) {
-        const reason=await readFile(log,'utf8').catch(()=> '')
-        const active=await lstat(join(dir,'pg','postmaster.pid')).then(()=>true,e=>e.code!=='ENOENT')
-        if (active||attempt===3||!reason.includes('could not create any TCP/IP sockets')||!reason.includes('database system is shut down'))throw error
-        config.port=await freePort()
+        const reason = await readFile(log, 'utf8').catch(() => '')
+        const active = await lstat(join(dir, 'pg', 'postmaster.pid')).then(
+          () => true,
+          (e) => e.code !== 'ENOENT',
+        )
+        if (
+          active ||
+          attempt === 3 ||
+          !reason.includes('could not create any TCP/IP sockets') ||
+          !reason.includes('database system is shut down')
+        )
+          throw error
+        config.port = await freePort()
       }
     }
   } else await pgd.start()
@@ -75,10 +91,32 @@ export async function scratch(parent = tmpdir()) {
       pools.push(pool)
       return pool
     },
-    async close() {
+    async close({ stopping = false } = {}) {
       await Promise.all(pools.map((p) => p.end()))
-      if (win) ctl('stop', '-m', 'fast')
-      else await pgd.stop()
+      const hasPid = () =>
+        lstat(join(dir, 'pg', 'postmaster.pid')).then(
+          () => true,
+          (e) => {
+            if (e.code !== 'ENOENT') throw e
+            return false
+          },
+        )
+      if (stopping) {
+        // On loss of the owner pool a PostgreSQL shutdown can already be in
+        // progress. Let it finish before deciding whether to signal the server.
+        for (let i = 0; i < 30 && (await hasPid()); i++) await wait(100)
+      }
+      if (await hasPid()) {
+        try {
+          if (win) ctl('stop', '-m', 'fast')
+          else await pgd.stop()
+        } catch (e) {
+          // A competing shutdown may already be closing the database.
+          for (let i = 0; i < 40 && (await hasPid()); i++) await wait(100)
+          if (await hasPid()) throw e
+        }
+      }
+      if (await hasPid()) throw Error('Refusing to remove an active temporary cluster')
       await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 })
     },
   }

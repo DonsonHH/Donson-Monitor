@@ -109,7 +109,7 @@ func TestReauditTemperatureSensorContract(t *testing.T) {
 				return tc.sensors, tc.err
 			})
 			value := sampler.sample(context.Background())
-			assertReauditTemperatureJSON(t, Report{Temp: value, CPU: 17}, tc.want)
+			assertReauditTemperatureJSON(t, Report{Temp: value, CPU: new(float64(17))}, tc.want)
 		})
 	}
 }
@@ -139,6 +139,7 @@ func TestReauditTemperatureCollectorWiring(t *testing.T) {
 	previousSource := nodeMetrics
 	// This test exercises a supported physical host sensor regardless of
 	// whether the CI process itself happens to run inside a container.
+	nodeMetrics = containerMetricFixture(t, independentContainerMount)
 	nodeMetrics.root = t.TempDir()
 	gpuDetailsMu.Lock()
 	previousGPU := globalGPUDetails

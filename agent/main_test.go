@@ -9,8 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -247,7 +245,7 @@ func TestReadCgroupMemoryV1DerivesSwapFromMemsw(t *testing.T) {
 	}
 }
 
-func TestParseProcMeminfoUsesKomariHtopLikeMemory(t *testing.T) {
+func TestParseProcMeminfoUsesHtopLikeMemory(t *testing.T) {
 	got := parseProcMeminfo(`MemTotal:       1000 kB
 MemFree:         100 kB
 Buffers:          50 kB
@@ -328,7 +326,7 @@ func TestFormatMemoryBytesKeepsSubGiBReadable(t *testing.T) {
 	}
 }
 
-func TestKomariDiskPartitionsKeepRootAndDropVirtualMounts(t *testing.T) {
+func TestDiskPartitionsKeepRootAndDropVirtualMounts(t *testing.T) {
 	parts := []disk.PartitionStat{
 		{Device: "/dev/loop0", Mountpoint: "/", Fstype: "ext4"},
 		{Device: "tmpfs", Mountpoint: "/run", Fstype: "tmpfs"},
@@ -833,7 +831,7 @@ func TestProcDefaultRouteInterfacesMissingFilesIsEmpty(t *testing.T) {
 
 // ===== 负载可信度判定 =====
 //
-// test2-LXC 实测：1 核 LXC 容器上报负载 9.29，而 /proc/loadavg 的任务总数是 9500，
+// 示例：1 核 LXC 容器上报负载 9.29，而 /proc/loadavg 的任务总数是 9500，
 // 容器里只有 17 个进程——那个负载是宿主机的。lxcfs 挂了但没开 lxcfs.loadavg=1。
 
 func TestLoadAverageTrustworthy(t *testing.T) {
@@ -925,7 +923,7 @@ func TestCountVisibleThreads(t *testing.T) {
 	}
 }
 
-// 端到端复刻 test2-LXC 的现场：lxcfs 挂载 + loadavg 报 9482 个任务，
+// 模拟 LXC 宿主机负载穿透：lxcfs 挂载 + loadavg 报 9482 个任务，
 // 而命名空间里只看得到寥寥几个线程。
 func TestEvaluateLoadAverageTrustOnHostPassthroughContainer(t *testing.T) {
 	root := t.TempDir()
@@ -992,68 +990,28 @@ func writeFileTree(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// 回归锁（扫源码）：采集点必须把同一个网卡集合同时喂给累计流量和实时速率。
-
-// 纯逻辑测试挡不住这个回归——两个函数各自都对，只要调用点分别过滤一次，
-// 就会重新出现「速率按一套网卡算、总量按另一套算」的自相矛盾，而所有单元测试仍全绿。
-// 上一批修网速尖刺时只改了速率那条路径，总量仍走标量汇总，正是这个坑。
+// A busy overlay must affect neither the billable totals nor real-time rates.
 func TestTrafficAndRateCallSitesUseOneSelection(t *testing.T) {
-	source, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatalf("read main.go: %v", err)
-	}
-
-	secondArg := func(fn string) string {
-		pattern := regexp.MustCompile(`\b` + fn + `\(`)
-		for _, line := range strings.Split(string(source), "\n") {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "func ") {
-				continue
-			}
-			loc := pattern.FindStringIndex(trimmed)
-			if loc == nil {
-				continue
-			}
-			// 手工扫到配对的右括号并按顶层逗号切分，避免嵌套调用把参数切错。
-			depth := 0
-			args := []string{""}
-			for _, char := range trimmed[loc[1]-1:] {
-				switch char {
-				case '(':
-					depth++
-					if depth == 1 {
-						continue
-					}
-				case ')':
-					depth--
-					if depth == 0 {
-						goto done
-					}
-				case ',':
-					if depth == 1 {
-						args = append(args, "")
-						continue
-					}
-				}
-				args[len(args)-1] += string(char)
-			}
-		done:
-			if len(args) < 2 {
-				t.Fatalf("%s called with %d args at %q", fn, len(args), trimmed)
-			}
-			return strings.TrimSpace(args[1])
+	preparer := reportPreparer{}
+	for i := range 2 {
+		counters := []gnet.IOCountersStat{
+			{Name: "eth0", BytesSent: 1000 + uint64(i)*30, BytesRecv: 2000 + uint64(i)*60},
+			{Name: "wg0", BytesSent: 90000 + uint64(i)*30000, BytesRecv: 80000 + uint64(i)*60000},
 		}
-		t.Fatalf("no call site found for %s", fn)
-		return ""
-	}
-
-	trafficArg := secondArg("sumNetworkCounters")
-	rateArg := secondArg("collectPerInterfaceCounters")
-	if trafficArg != rateArg {
-		t.Fatalf("traffic uses %q while rate uses %q; both must consume one selection", trafficArg, rateArg)
-	}
-	if trafficArg == "nicInclude" || trafficArg == "nicExclude" {
-		t.Fatalf("call sites re-filter from %q instead of a shared selection", trafficArg)
+		now := time.Unix(1800000000+int64(i*3), 0)
+		r := Report{Timestamp: now.UnixMilli()}
+		r.recordNetwork(counters, selectionForTest(counters, "", "", []string{"eth0"}), nil, now)
+		prepared := preparer.prepareReportForInterval(r, 3)
+		if prepared.NetTotalUp == nil || *prepared.NetTotalUp != int64(1000+i*30) || prepared.NetTotalDown == nil || *prepared.NetTotalDown != int64(2000+i*60) || len(r.netPerInterface) != 1 || !r.hasRawNetTotals {
+			t.Fatalf("unexpected selection or totals in sample %d", i)
+		}
+		if i == 0 {
+			assertContainerMetricInt(t, "first upload rate", prepared.NetOut, -1)
+			assertContainerMetricInt(t, "first download rate", prepared.NetIn, -1)
+		} else {
+			assertContainerMetricInt(t, "upload rate", prepared.NetOut, 10)
+			assertContainerMetricInt(t, "download rate", prepared.NetIn, 20)
+		}
 	}
 }
 
@@ -1117,24 +1075,23 @@ func TestPreparedReportUsesRawCountersForNetworkSpeed(t *testing.T) {
 	preparer := &reportPreparer{}
 	preparer.prepareReportForInterval(Report{
 		Timestamp:    1000,
-		NetTotalUp:   5000,
-		NetTotalDown: 8000,
+		NetTotalUp:   new(int64(5000)),
+		NetTotalDown: new(int64(8000)),
 	}, 10)
 
 	report := preparer.prepareReportForInterval(Report{
 		Timestamp:    11_000,
-		NetTotalUp:   200,
-		NetTotalDown: 300,
+		NetTotalUp:   new(int64(200)),
+		NetTotalDown: new(int64(300)),
 	}, 10)
-	if report.NetOut != 0 || report.NetIn != 0 {
-		t.Fatalf("speed without raw counters = %d/%d, want 0/0 after monthly total reset", report.NetOut, report.NetIn)
-	}
+	assertContainerMetricInt(t, "upload rate", report.NetOut, 0)
+	assertContainerMetricInt(t, "download rate", report.NetIn, 0)
 
 	preparer = &reportPreparer{}
 	preparer.prepareReportForInterval(Report{
 		Timestamp:       1000,
-		NetTotalUp:      5000,
-		NetTotalDown:    8000,
+		NetTotalUp:      new(int64(5000)),
+		NetTotalDown:    new(int64(8000)),
 		hasRawNetTotals: true,
 		rawNetTotalUp:   50_000,
 		rawNetTotalDown: 80_000,
@@ -1142,15 +1099,14 @@ func TestPreparedReportUsesRawCountersForNetworkSpeed(t *testing.T) {
 
 	report = preparer.prepareReportForInterval(Report{
 		Timestamp:       11_000,
-		NetTotalUp:      200,
-		NetTotalDown:    300,
+		NetTotalUp:      new(int64(200)),
+		NetTotalDown:    new(int64(300)),
 		hasRawNetTotals: true,
 		rawNetTotalUp:   50_400,
 		rawNetTotalDown: 80_900,
 	}, 10)
-	if report.NetOut != 40 || report.NetIn != 90 {
-		t.Fatalf("speed from raw counters = %d/%d, want 40/90", report.NetOut, report.NetIn)
-	}
+	assertContainerMetricInt(t, "upload rate", report.NetOut, 40)
+	assertContainerMetricInt(t, "download rate", report.NetIn, 90)
 }
 
 func TestPostJSONWithContextReturnsHTTPError(t *testing.T) {
@@ -1223,102 +1179,6 @@ func TestResolvePublicIPsBlocksLocalTargets(t *testing.T) {
 	for _, host := range []string{"localhost", "api.localhost", "metadata.google.internal", "127.0.0.1", "10.0.0.1", "[::1]"} {
 		if ips, err := resolvePublicIPs(context.Background(), host); err == nil {
 			t.Fatalf("resolvePublicIPs(%q) = %v, want error", host, ips)
-		}
-	}
-}
-
-func TestExecuteICMPPingUsesResolvedPublicIP(t *testing.T) {
-	dir := t.TempDir()
-	argsFile := filepath.Join(dir, "ping-args.txt")
-	var script string
-	if runtime.GOOS == "windows" {
-		script = filepath.Join(dir, "ping.bat")
-		if err := os.WriteFile(script, []byte("@echo off\r\necho %* > \"%PING_ARGS_FILE%\"\r\nexit /b 0\r\n"), 0o755); err != nil {
-			t.Fatalf("write fake ping: %v", err)
-		}
-	} else {
-		script = filepath.Join(dir, "ping")
-		if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$PING_ARGS_FILE\"\nexit 0\n"), 0o755); err != nil {
-			t.Fatalf("write fake ping: %v", err)
-		}
-	}
-	if runtime.GOOS != "windows" {
-		if err := os.Chmod(script, 0o755); err != nil {
-			t.Fatalf("chmod fake ping: %v", err)
-		}
-	}
-	t.Setenv("PING_ARGS_FILE", argsFile)
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	if elapsed := executeICMPPing("[2606:4700:4700::1111]"); elapsed < 0 {
-		t.Fatalf("executeICMPPing() = %v, want successful fake ping", elapsed)
-	}
-	raw, err := os.ReadFile(argsFile)
-	if err != nil {
-		t.Fatalf("read fake ping args: %v", err)
-	}
-	args := strings.Fields(strings.TrimSpace(string(raw)))
-	if len(args) == 0 {
-		t.Fatalf("fake ping args = %q, want command arguments", raw)
-	}
-	if got, want := args[len(args)-1], "2606:4700:4700::1111"; got != want {
-		t.Fatalf("ping target = %q, want resolved IP %q", got, want)
-	}
-}
-
-func TestLinuxServiceAllowsIcmpPingCapability(t *testing.T) {
-	raw, err := os.ReadFile("install-linux.sh")
-	if err != nil {
-		t.Fatalf("read install-linux.sh: %v", err)
-	}
-	unit := string(raw)
-	for _, want := range []string{
-		"AmbientCapabilities=CAP_NET_RAW",
-		"CapabilityBoundingSet=CAP_NET_RAW",
-		"NoNewPrivileges=true",
-	} {
-		if !strings.Contains(unit, want) {
-			t.Fatalf("install-linux.sh missing %s", want)
-		}
-	}
-}
-
-func TestUniversalInstallerSupportsOpenRCAndUserMode(t *testing.T) {
-	raw, err := os.ReadFile("install.sh")
-	if err != nil {
-		t.Fatalf("read install.sh: %v", err)
-	}
-	script := string(raw)
-	for _, want := range []string{
-		"#!/bin/sh",
-		"rc-update add",
-		"rc-service",
-		"nohup",
-		"crontab",
-		"cf-vps-monitor:",
-		"freebsd",
-		"install_mode",
-	} {
-		if !strings.Contains(script, want) {
-			t.Fatalf("install.sh missing %s", want)
-		}
-	}
-}
-
-func TestAgentReleasePublishesUniversalInstallerAndFreeBSD(t *testing.T) {
-	raw, err := os.ReadFile("testdata/upstream-release.example.txt")
-	if err != nil {
-		t.Fatalf("read release-agent.yml: %v", err)
-	}
-	workflow := string(raw)
-	for _, want := range []string{
-		"build freebsd amd64 cf-vps-monitor-agent-freebsd-amd64",
-		"cp install.sh dist/install.sh",
-		"cp install-linux.sh dist/install-linux.sh",
-		"SHA256SUMS",
-	} {
-		if !strings.Contains(workflow, want) {
-			t.Fatalf("release-agent.yml missing %s", want)
 		}
 	}
 }
@@ -1547,12 +1407,8 @@ func TestPrepareReportDoesNotSpikeOnInterfaceAppearance(t *testing.T) {
 	}
 	out := p.prepareReportForInterval(second, 120)
 
-	if out.NetOut != 10 {
-		t.Fatalf("NetOut = %d, want 10 (1200 字节 / 120 秒)", out.NetOut)
-	}
-	if out.NetIn != 20 {
-		t.Fatalf("NetIn = %d, want 20 (2400 字节 / 120 秒)", out.NetIn)
-	}
+	assertContainerMetricInt(t, "net Out", out.NetOut, 10)
+	assertContainerMetricInt(t, "net In", out.NetIn, 20)
 }
 
 // ===== 后台下发的流量重置日 =====

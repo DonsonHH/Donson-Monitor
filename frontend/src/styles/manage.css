@@ -1,0 +1,440 @@
+.work-area .mobile-panel {
+  width: 100%;
+}
+.admin-layout {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.admin-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.admin-head .scene img {
+  object-position: 58% 44%;
+}
+.admin-head .scene > div {
+  background: linear-gradient(100deg, rgba(4, 27, 68, 0.46), rgba(1, 36, 87, 0.25));
+}
+.admin-head .toolbar {
+  min-height: 80px;
+}
+.work-area {
+  padding-block: 24px 28px;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.work-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: auto;
+  padding: 8px 4px 0;
+}
+.work-foot .connection > span {
+  font-size: 12px;
+}
+.edit-width {
+  width: min(100%, 840px);
+  margin-inline: auto;
+}
+.entry,
+.entry-control,
+.form-grid > * {
+  min-width: 0;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.entry-label,
+.node-choice legend {
+  font-weight: 550;
+  color: var(--ink);
+  font-size: 14px;
+}
+.entry-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.entry-control > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.entry small,
+.node-choice small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+.form-grid.one {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.form-grid .span {
+  grid-column: 1/-1;
+}
+.form-actions {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-layout .section-title .inline-actions {
+  justify-content: flex-end;
+}
+.order-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) auto;
+  gap: 14px;
+  align-items: end;
+  justify-content: start;
+}
+.order-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.order-list li {
+  display: flex;
+  gap: 20px;
+  border-radius: 10px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.order-list li span {
+  min-width: 24px;
+  color: var(--muted);
+}
+.order-list li[aria-current='true'] {
+  background: var(--fill);
+  color: var(--accent);
+  font-weight: 650;
+}
+.node-choice {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  padding: 16px 0 5px;
+  max-height: 46vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.enrollment {
+  width: min(100%, 730px);
+  margin-inline: auto;
+}
+.secret-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--fill);
+  align-items: center;
+}
+.secret-view code {
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+  grid-column: 1;
+}
+.secret-view > strong {
+  font-size: 13px;
+}
+.secret-view > [data-glass-host] {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.login-scene {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.login-scene .toolbar {
+  grid-template-columns: 1fr auto;
+}
+.login-scene .scene img {
+  object-position: 72% center;
+}
+.login-body {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 36px 5% 13vh;
+}
+.login-form {
+  width: min(100%, 390px);
+  display: grid;
+  gap: 21px;
+  box-shadow: 0 22px 90px rgba(0, 24, 68, 0.15);
+  padding: 32px;
+}
+.login-form h1 {
+  margin-bottom: 3px;
+}
+.login-actions {
+  justify-content: flex-end;
+}
+.login-form .error-line {
+  margin: 0;
+}
+.login-form .entry {
+  gap: 8px;
+}
+@media (max-width: 1030px) and (min-width: 801px) {
+  .admin-head .wrap {
+    width: calc(100% - 28px);
+  }
+  .admin-head .toolbar {
+    gap: 10px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .admin-head .brand span {
+    display: none;
+  }
+  .admin-head .toolbar > :nth-child(2) {
+    justify-self: center;
+  }
+}
+@media (max-width: 800px) {
+  .admin-head .toolbar {
+    min-height: 74px;
+  }
+  .work-area {
+    padding-block: 16px calc(112px + env(safe-area-inset-bottom));
+  }
+  .login-body {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .login-form {
+    padding: 24px;
+  }
+  .form-grid {
+    gap: 16px;
+  }
+  .entry-label {
+    font-size: 13px;
+  }
+  .work-foot > span {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .node-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .secret-view {
+    padding: 14px;
+    gap: 10px;
+  }
+  .secret-view code {
+    grid-column: 1/-1;
+    font-size: 12px;
+  }
+  .secret-view > [data-glass-host] {
+    grid-row: 1;
+  }
+  .order-tools {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .admin-layout .section-title .inline-actions {
+    flex-wrap: wrap;
+  }
+  .admin-head .brand span {
+    font-size: 16px;
+  }
+}
+.records,
+.journal {
+  margin-block: 14px;
+}
+.record,
+.journal article,
+.overview-rule,
+.measure,
+.pairing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+.record {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 18px;
+  gap: 14px;
+  padding: 16px 8px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 12px;
+}
+.record:hover {
+  background: var(--hover);
+}
+.record strong,
+.record small,
+.journal small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.record small,
+.record > span:not(.site-mark),
+.journal small,
+.journal time,
+.journal article > span,
+.measure {
+  color: var(--muted);
+  font-size: 13px;
+}
+.record > svg {
+  width: 16px;
+  color: var(--faint);
+}
+.journal article {
+  display: grid;
+  grid-template-columns: 115px minmax(0, 1fr) minmax(60px, 120px);
+  border-bottom: 1px solid var(--line);
+  padding: 15px 0;
+  font-size: 14px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.journal article > span {
+  text-align: right;
+}
+.journal small {
+  margin-top: 3px;
+}
+.journal strong[data-level='warning'] {
+  color: var(--warn);
+}
+.overview-rule {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.measure {
+  margin: 10px 0 7px;
+}
+.pairing {
+  align-items: center;
+  gap: 24px;
+  justify-content: flex-start;
+}
+.pairing > .stack {
+  flex: 1;
+}
+.pairing > img {
+  border-radius: 12px;
+}
+.choice-compact {
+  max-width: 330px;
+  margin-bottom: 22px;
+}
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.align-field {
+  align-self: center;
+  margin-top: 24px;
+}
+.balance {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.check-log {
+  max-height: 64dvh;
+  overflow-y: auto;
+  padding-inline-end: 5px;
+  scrollbar-width: thin;
+}
+.login-scene form .entry {
+  align-items: stretch;
+}
+.admin-layout .entry small {
+  line-height: 1.5;
+}
+.login-actions > div {
+  min-width: 0;
+}
+.login-scene .brand {
+  max-width: 100%;
+}
+.login-actions {
+  margin-top: 4px;
+}
+@media (max-width: 760px) {
+  .balance,
+  .rules-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .record {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px 12px;
+  }
+  .record > span:not(.site-mark) {
+    grid-column: 2;
+  }
+  .record > svg {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .record .site-mark {
+    grid-row: 1/3;
+  }
+  .journal article {
+    grid-template-columns: 1fr auto;
+    gap: 7px;
+  }
+  .journal article > div {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .journal article > span {
+    max-width: 150px;
+  }
+  .pairing {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pairing > img {
+    align-self: center;
+  }
+  .align-field {
+    margin-top: 0;
+  }
+  .admin-layout .reading-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .login-scene .toolbar .brand {
+    font-size: 16px;
+  }
+}

@@ -1,53 +1,55 @@
-# 开发与测试
+# 开发与验收
 
-## 请求路径
-
-React 页面通过同源 HTTP 和 WebSocket 连接本机 workerd。`local/entry.mjs` 校验主机名，处理静态资源并分发请求。`worker/src/` 负责 API、登录、通知和实时状态。`local/runtime.mjs` 建立仅监听回环的 RPC 服务，`local/db.mjs` 按 PostgreSQL 的函数签名绑定参数。实时连接和限流使用本地 Durable Objects，持久业务数据进入 PostgreSQL。
-
-| 目录 | 负责内容 |
-| --- | --- |
-| `frontend/src/signal` | 公开面板、导航、搜索、登录、表单和实时状态 |
-| `frontend/src/pages/admin` | 节点、网站、通知、账户和审计管理 |
-| `worker/src` | Worker 请求处理、实时对象、调度和数据库接口 |
-| `local` | 独立运行时、隔离预览、安装器、归档和集成测试 |
-| `supabase/migrations` | 沿用上游目录名的 SQL 文件，本地直接交给 PostgreSQL |
-| `agent` | Go 探针、安装脚本和测试 |
-
-## 原生依赖
-
-使用 64 位 Node.js 24、npm 11、Go 1.26.8 或更新的已修补版本。使用 Go 1.27 系列时，最低补丁版本为 1.27.1。开发依赖包含当前平台的 PostgreSQL 和 workerd 可执行文件。安装时不要省略 optional dependencies。若 Linux 上使用 `--ignore-scripts`，演示与测试前须恢复临时 PostgreSQL 包内的链接。
+从仓库根目录运行。需要 Node.js 22.23 或以上、npm、支持的内嵌 PostgreSQL 平台和 Chromium。Go 版本要求见 [探针说明](../agent/README.md)。
 
 ```sh
-node "local/node_modules/@embedded-postgres/linux-$(node -p 'process.arch')/scripts/hydrate-symlinks.js"
-```
-
-不要以 root 身份运行临时数据库。Windows 上使用普通用户的 PowerShell 和 `npm.cmd` 即可。仓库使用 Git SHA-256 对象格式，需要支持该格式的 Git。只需源码时，也可以下载 GitHub 的源码 ZIP。
-
-## 检查清单
-
-```sh
+npm ci
+npm ci --prefix local
 npm run build
 npm test
-npm run test:local
 npm run test:agent
-node local/bench.mjs
 ```
 
-`npm run build` 会重新生成迁移索引、核对组件摘要、检查 TypeScript、构建正式前端并压缩资源。`test:local` 会启动临时本机进程，覆盖空库安装、权限、登录、历史、限流、密文归档和探针策略。`bench.mjs` 使用合成节点及一个订阅客户端，Linux 可额外读取进程占用。前后端测试从本机 workerd 运行时读取兼容日期，使用模拟绑定和隔离数据库。无需配置云端凭据。测试数据不代表生产容量。
+构建先核对原版组件摘要，再运行 TypeScript 与 Vite，生成 HTML、前端资源和 gzip、Brotli 预压缩副本。修改页面时用组件的公开参数和页面样式。不要直接修改 `frontend/src/components/liquid-glass/` 中的文件。正式部署只用已构建的静态资源。
 
-修改 SQL 时同步检查 `local/db.mjs` 的初始化清单、`local/archive.mjs` 的表和字段约束，以及旧版本归档能否安全恢复。`worker/src/generated/supabase-migrations.ts` 由脚本生成。`frontend/src/components/liquid-glass` 从固定上游版本引入，更新组件时应同时核实 `frontend/liquid-glass.lock.json` 与对应许可。
+## 浏览器工作流
 
-安装脚本有单独的 `npm run test:installers` 测试。Unix 服务生命周期测试适合在隔离 Linux 环境执行，Windows 任务测试需要 PowerShell。各平台会跳过部分不适用的测试，Git Bash 的进程启动开销可能使涉及许多子进程的 Unix 用例超时。请勿以生产服务账户运行安装器测试。
-
-## 打包
+关闭手动预览。使用已有 Chromium 时可将 `CHROMIUM_PATH` 指向本机可执行文件，或执行下面第一条命令安装与锁文件匹配的浏览器。
 
 ```sh
-npm run package -- ./release
-cd release
-sha256sum -c SHA256SUMS
-npm --prefix local ci --ignore-scripts --omit=dev
+node local/node_modules/playwright/cli.js install chromium
+npm run test:browser
+npm run test:browser -- --expiry
+node local/browser/preview-cleanup.mjs
 ```
 
-输出目录必须尚不存在。生产包包含构建后的前端、运行时、SQL、依赖锁和校验清单。首次部署先在源码目录运行安装器。打包后只需在服务账户下将 `MONITOR_CONFIG` 指向运行配置并执行 `node local/server.mjs`。每个目标平台都要在该平台安装原生依赖。
+测试使用新建本地数据库与临时凭据，覆盖公开页面、键盘图表、断线恢复、管理工作流、旧数据兼容、凭据遮蔽和双重验证。`--expiry` 会额外等待服务端五分钟的有效期届满。默认检查无 WebGL 时的原件降级行为。设置 `MONITOR_TEST_GPU=1` 可在支持硬件加速的环境复核玻璃效果。浏览器与应用必须使用相同机器的回环地址。测试不能传入生产站点地址。
 
-仓库保留上游构建规范的静态测试样本，未绑定自动部署和发行任务。提交、构建或运行演示均不会发布 Cloudflare Worker。
+最后一项单独启动预览，核对进程号、回环端口和临时目录后关闭该测试创建的数据库。它检查服务是否退出、登录文件是否消失以及临时库是否清理完毕。请勿在其他预览运行时执行。
+
+## 探针和服务端
+
+常规测试使用真实 PostgreSQL 与回环 HTTP、WebSocket，外部请求和通知由隔离传输层模拟。先在 `agent` 下运行 `go mod download`、`go mod verify`，再在根目录设置 `MONITOR_GO_WIRE=1` 和 `MONITOR_IP_MODE=off` 运行 `npm test`，会追加 Go 协议联调。已有版本源码可以通过 `MONITOR_GO_SOURCE` 指向本地受信任的探针目录。测试不会安装系统服务。
+
+```sh
+node local/bench.mjs
+node local/build.mjs ../monitor-release
+node local/build.mjs ../monitor-test --test
+```
+
+基准测试创建十个模拟节点，其中一个隐藏、一个不再上报，九个发送数据。记录首帧、重连、概览与历史请求延迟、帧字节数、内存、进程 CPU 与数据库空间。发生器与 Node 服务共用进程，CPU 包含发生器，Linux 合计分摊内存包含临时数据库。发布目录必须是新路径。测试包附带隔离测试和夹具，正式包不含这些文件，也不包含 `node_modules`。
+
+## 代码入口
+
+| 需要修改什么 | 从哪里开始 |
+| --- | --- |
+| 公开页与工作台 | `frontend/src/monitor`、`frontend/src/manage` |
+| 导航、实时连接、数据格式和图表 | `frontend/src/app` |
+| 监听、请求边界、静态文件 | `local/server.mjs`、`local/native/serve.mjs`、`local/native/http.mjs` |
+| 身份、设备、设置、审计 | `local/native/identity` |
+| 探针、连通性、样本与容量 | `local/native/fleet` |
+| 网站、调度和通知 | `local/native/checks` |
+| 数据库、备份和恢复 | `local/database`、`local/archive.mjs`、`local/operations.mjs` |
+| Go 采集端 | `agent` |
+
+浏览器进入页面时获取一个完整快照。之后只推送变更节点的读数，机器资料或可见范围变化时更新资料或替换快照。闲置连接也有心跳。长时间收不到有效帧时浏览器会重连，并可暂时转用 HTTP 刷新。后台标签停止取数，恢复可见后重新同步。会话、连接和写入锁的生命周期见[设计决定](adr/0001-native-runtime.md)。

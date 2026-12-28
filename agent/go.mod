@@ -1,4 +1,4 @@
-module github.com/cf-vps-monitor/agent
+module github.com/DonsonHH/Donson-Monitor/agent
 
 go 1.26.8
 

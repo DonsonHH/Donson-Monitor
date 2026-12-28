@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { fileURLToPath } from 'node:url';
-import tailwindcss from '@tailwindcss/vite';
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -9,19 +9,26 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     dedupe: ['react', 'react-dom'],
   },
-  define: {
-    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
-  },
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:9462',
-        changeOrigin: true, ws: true,
+  build: {
+    sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /node_modules[\\/](?:react|react-dom|scheduler|react-router|react-router-dom|@remix-run)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'glass-engine',
+              test: /liquid-glass[\\/](?:engine|dom-snapshot|glass-surface)\.(?:tsx?|js)$/,
+              priority: 15,
+            },
+            { name: 'ui-sdk', test: /node_modules[\\/]@ui-sdk[\\/]/, priority: 10, minShareCount: 2 },
+          ],
+        },
       },
     },
   },
-  build: {
-    outDir: 'dist',
-    sourcemap: false,
-  },
-});
+})

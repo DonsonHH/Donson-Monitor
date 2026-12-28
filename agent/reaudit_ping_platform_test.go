@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -11,15 +12,20 @@ import (
 	"time"
 )
 
-// Only ping-platform.test.mjs replaces runtime.GOOS within the existing ICMP
-// function. No other platform-sensitive collection or process code is replaced.
-var reauditPingPlatform = runtime.GOOS
-
-func TestReauditICMPPlatform(t *testing.T) {
-	if os.Getenv("REAUDIT_PING_OVERLAY") != "1" {
-		t.Skip("run the real command matrix with node --test agent/ping-platform.test.mjs")
+// Run the real argument builder, process launcher and cancellation against a
+// tiny recorder. No external ping program, internet connection or binary patch.
+func TestICMPPlatform(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fixture")
+	if runtime.GOOS == "windows" {
+		path += ".exe"
 	}
-	fixture, err := os.ReadFile(os.Getenv("REAUDIT_PING_FIXTURE"))
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	build := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", path, "./testdata/ping_fixture.go")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("compile fake ping: %v %s", err, output)
+	}
+	fixture, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +69,8 @@ func TestReauditICMPPlatform(t *testing.T) {
 				programs = []string{"ping"}
 			}
 			prepare(t, programs...)
-			reauditPingPlatform = tt.platform
-			if result := executeICMPPingWithContext(context.Background(), tt.target); result < 0 {
+			platform := tt.platform
+			if result := runICMPPing(context.Background(), platform, tt.target); result < 0 {
 				t.Fatalf("fake command was not successfully called: %v", result)
 			}
 			raw, err := os.ReadFile(os.Getenv("REAUDIT_PING_ARGS"))
@@ -85,8 +91,8 @@ func TestReauditICMPPlatform(t *testing.T) {
 	}
 	t.Run("darwin IPv6 tool unavailable", func(t *testing.T) {
 		prepare(t, "ping")
-		reauditPingPlatform = "darwin"
-		if got := executeICMPPingWithContext(context.Background(), ip6); got != -1 {
+		platform := "darwin"
+		if got := runICMPPing(context.Background(), platform, ip6); got != -1 {
 			t.Fatalf("missing ping6 must be unavailable, got %v", got)
 		}
 		if _, err := os.Stat(os.Getenv("REAUDIT_PING_ARGS")); !os.IsNotExist(err) {
@@ -95,27 +101,27 @@ func TestReauditICMPPlatform(t *testing.T) {
 	})
 	t.Run("unknown platform unavailable", func(t *testing.T) {
 		prepare(t, "ping", "ping6")
-		reauditPingPlatform = "unsupported"
-		if got := executeICMPPingWithContext(context.Background(), ip4); got != -1 {
+		platform := "unsupported"
+		if got := runICMPPing(context.Background(), platform, ip4); got != -1 {
 			t.Fatalf("unknown platform must be unavailable, got %v", got)
 		}
 	})
 	t.Run("response beyond two milliseconds", func(t *testing.T) {
 		prepare(t, "ping")
-		reauditPingPlatform = "darwin"
+		platform := "darwin"
 		t.Setenv("REAUDIT_PING_DELAY_MS", "120")
-		if got := executeICMPPingWithContext(context.Background(), ip4); got < 100 {
+		if got := runICMPPing(context.Background(), platform, ip4); got < 100 {
 			t.Fatalf("valid delayed child response must not be unavailable: %v", got)
 		}
 	})
 	t.Run("cancel an actual child", func(t *testing.T) {
 		prepare(t, "ping")
-		reauditPingPlatform = "windows"
+		platform := "windows"
 		t.Setenv("REAUDIT_PING_DELAY_MS", "5000")
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		done := make(chan float64, 1)
-		go func() { done <- executeICMPPingWithContext(ctx, ip4) }()
+		go func() { done <- runICMPPing(ctx, platform, ip4) }()
 		readyBy := time.Now().Add(time.Second)
 		for {
 			if _, err := os.Stat(os.Getenv("REAUDIT_PING_ARGS")); err == nil {
@@ -138,10 +144,10 @@ func TestReauditICMPPlatform(t *testing.T) {
 	})
 	t.Run("total two-second budget", func(t *testing.T) {
 		prepare(t, "ping6")
-		reauditPingPlatform = "darwin"
+		platform := "darwin"
 		t.Setenv("REAUDIT_PING_DELAY_MS", "5000")
 		started := time.Now()
-		got := executeICMPPingWithContext(context.Background(), ip6)
+		got := runICMPPing(context.Background(), platform, ip6)
 		elapsed := time.Since(started)
 		if got != -1 || elapsed < 1500*time.Millisecond || elapsed > 2500*time.Millisecond {
 			t.Fatalf("no-response child result=%v elapsed=%v; want unavailable within two seconds", got, elapsed)

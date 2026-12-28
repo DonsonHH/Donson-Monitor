@@ -1,0 +1,7 @@
+# Native binaries, local configuration and every generation of the node counters.
+/monitor-agent
+/monitor-agent.exe
+/agent.env
+/token
+/traffic-state.json*
+/.tmp/

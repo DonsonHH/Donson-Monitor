@@ -79,19 +79,14 @@ test('private snapshot restores complete identities, late rows, updates and dele
     (select devices_json->0->>'mem_total' from gpu_snapshots) as gpu,
     (select failures from login_rate_limits where bucket='lab') as failures`)
   assert.deepEqual(legacy, { assets: '2', micros: 123456, probes: '1', gpu: '34359738368', failures: 4 })
-  await source.query(
-    "delete from records where id=1;update clients set name='renamed' where sort_order=1",
-  )
-  await source.query("insert into records(client,time,cpu) values($1,'2025-01-01',13.4)", [
-    nodes[0].uuid,
-  ])
+  await source.query("delete from records where id=1;update clients set name='renamed' where sort_order=1")
+  await source.query("insert into records(client,time,cpu) values($1,'2025-01-01',13.4)", [nodes[0].uuid])
   const latest = await capture(source, delta, key)
   const bytes = await readFile(delta)
   bytes[bytes.length - 1] ^= 1
   await writeFile(bad, bytes)
   await assert.rejects(restore(target, bad, key))
-  const value = async () =>
-    (await target.query('select name from clients where sort_order=1')).rows[0].name
+  const value = async () => (await target.query('select name from clients where sort_order=1')).rows[0].name
   assert.notEqual(await value(), 'renamed')
   const applied = await restore(target, delta, key)
   assert.deepEqual(applied.totals, latest)

@@ -15,28 +15,14 @@ import (
 
 func basicInfoDeliveryFixture(t *testing.T) (*reportPreparer, *pingReportState) {
 	t.Helper()
-	publicIPCache.Lock()
-	old4, old6, oldExpiry := publicIPCache.ipv4, publicIPCache.ipv6, publicIPCache.expiresAt
-	publicIPCache.ipv4, publicIPCache.ipv6, publicIPCache.expiresAt = "192.0.2.10", "2001:db8::10", time.Now().Add(time.Hour)
-	publicIPCache.Unlock()
-	oldName := clientName
+	previousSource, oldName := nodeMetrics, clientName
+	nodeMetrics = containerMetricFixture(t, sharedContainerMount)
 	clientName = "synthetic-basic-info"
-	gpuDetailsMu.Lock()
-	oldGPU := globalGPUDetails
-	gpuDetailsMu.Unlock()
-	t.Cleanup(func() {
-		publicIPCache.Lock()
-		publicIPCache.ipv4, publicIPCache.ipv6, publicIPCache.expiresAt = old4, old6, oldExpiry
-		publicIPCache.Unlock()
-		clientName = oldName
-		gpuDetailsMu.Lock()
-		globalGPUDetails = oldGPU
-		gpuDetailsMu.Unlock()
-	})
+	t.Cleanup(func() { nodeMetrics, clientName = previousSource, oldName })
 	var samples int64
 	preparer := &reportPreparer{collect: func(seconds int) Report {
 		samples++
-		return Report{CPU: 12, Timestamp: 1800000000000 + samples*3000, ReportInterval: seconds}
+		return Report{CPU: new(float64(12)), Timestamp: 1800000000000 + samples*3000, ReportInterval: seconds}
 	}}
 	state := newPingReportState()
 	t.Cleanup(state.close)
@@ -163,7 +149,6 @@ func TestReauditBasicInfoWebSocketDisconnectDoesNotAcknowledge(t *testing.T) {
 				}))
 				defer server.Close()
 				oldInterval := reportInterval
-				defer func() { reportInterval = oldInterval }()
 				for index := 0; index < 2; index++ {
 					endpoint, _ := webSocketEndpoint(server.URL, "synthetic-token")
 					conn, err := connectWebSocket(endpoint, "synthetic-token")
@@ -172,6 +157,12 @@ func TestReauditBasicInfoWebSocketDisconnectDoesNotAcknowledge(t *testing.T) {
 					}
 					conn.readTimeout = time.Second
 					_ = runWebSocketSession(conn, preparer, state, 3*time.Second, 100*time.Millisecond)
+				}
+				if reportInterval != oldInterval {
+					t.Fatal("live WebSocket policy modified the startup configuration")
+				}
+				if preparer.lastSampleInterval != 3*time.Second {
+					t.Fatal("active sample interval was lost before reconnect")
 				}
 				first, retried, afterAck := <-seen, <-seen, <-seen
 				if len(first) != 1 || first[0].BasicInfo == nil {

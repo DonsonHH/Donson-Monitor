@@ -3,8 +3,7 @@ import { capture, restore, inventory, verifyStage } from './archive.mjs'
 import { initialize } from './db.mjs'
 import { isAbsolute } from 'node:path'
 export async function operate(c, action, file) {
-  const remote = ['capture', 'inventory'].includes(action)
-  const pool = connect(remote ? c.source : c.target, { remote })
+  const pool = connect(c.target, { readOnly: ['inventory', 'backup'].includes(action) })
   try {
     if (action === 'inventory') return await inventory(pool)
     if (action === 'init') {
@@ -13,27 +12,31 @@ export async function operate(c, action, file) {
       await initialize(pool, c.runtimePassword)
       return { initialized: true }
     }
-    if (['capture', 'backup', 'restore'].includes(action)) {
+    if (['backup', 'restore'].includes(action)) {
       if (!isAbsolute(file) || !file.endsWith('.signal') || !/^[a-f0-9]{64}$/.test(c.archiveKey))
         throw Error('Private archive path or key missing')
       const key = Buffer.from(c.archiveKey, 'hex')
-      if (action === 'restore')
-        return await restore(pool, file, key).then((r) => ({
-          changed: r.changed,
-          tables: Object.keys(r.totals).length,
-          rows: Object.fromEntries(Object.entries(r.totals).map(([k, v]) => [k, v.rows])),
-        }))
-      const totals = await capture(pool, file, key)
-      return {
-        tables: Object.keys(totals).length,
-        rows: Object.fromEntries(Object.entries(totals).map(([t, d]) => [t, d.rows])),
+      try {
+        if (action === 'restore')
+          return await restore(pool, file, key).then((r) => ({
+            changed: r.changed,
+            tables: Object.keys(r.totals).length,
+            rows: Object.fromEntries(Object.entries(r.totals).map(([k, v]) => [k, v.rows])),
+          }))
+        const totals = await capture(pool, file, key)
+        return {
+          tables: Object.keys(totals).length,
+          rows: Object.fromEntries(Object.entries(totals).map(([t, d]) => [t, d.rows])),
+        }
+      } finally {
+        key.fill(0)
       }
     }
     if (action === 'verify' || action === 'activate') {
       const client = await pool.connect()
       try {
         const verified = await verifyStage(client)
-        const counts = await identityCheck(client, c.jwt)
+        const counts = await identityCheck(client, c.jwt, { requireClients: false })
         if (action === 'activate') {
           if (c.approvedSnapshot !== verified.snapshot || c.approvedReceipt !== verified.receipt)
             throw Error('Snapshot not approved')

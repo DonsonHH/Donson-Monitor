@@ -19,10 +19,7 @@ export function sample(i, offset = 0) {
   return {
     cpu: +Math.max(
       0,
-      Math.min(
-        99,
-        (i === 2 ? 95 : 12 + ((i * 23) % 48)) + 6 * Math.sin(t + i * 4) + 3 * Math.cos(t * 2 + i),
-      ),
+      Math.min(99, (i === 2 ? 95 : 12 + ((i * 23) % 48)) + 6 * Math.sin(t + i * 4) + 3 * Math.cos(t * 2 + i)),
     ).toFixed(1),
     ram_total,
     ram: Math.floor(ram_total * (0.23 + 0.087 * (i % 7) + 0.01 * Math.sin(t))),

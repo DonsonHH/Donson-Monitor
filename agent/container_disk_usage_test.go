@@ -238,7 +238,7 @@ func TestDirectoryDiskReportKeepsSampleTime(t *testing.T) {
 		reads++
 		return diskUsageSnapshot{used: &used, total: &total, source: "directory", sampledAt: 1789100000000}, nil
 	}
-	// This path samples ordinary local metrics but has no report transport.
+	// The fixture supplies all measurements without inspecting this host.
 	t.Setenv("PATH", t.TempDir())
 	report := collectReportWithInterval(3)
 	data, err := json.Marshal(report)
