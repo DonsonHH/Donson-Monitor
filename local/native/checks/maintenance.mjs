@@ -95,7 +95,7 @@ export function maintenance(s, io, signal, direct, alarms) {
     let db,
       locked = false,
       reuse = false,
-      started = false
+      alertsStarted = false
     try {
       db = await s.pool.connect()
       const {
@@ -116,7 +116,6 @@ export function maintenance(s, io, signal, direct, alarms) {
           if (!signal.aborted) failures.push(name)
         }
       }
-      started = true
       await step('checks', async () => {
         state.checked = await direct.due(100, deadline - 20000)
       })
@@ -126,6 +125,7 @@ export function maintenance(s, io, signal, direct, alarms) {
          'offline_notify_never_reported','enable_ip_change_notification','notification_method')`)
         const settings = Object.fromEntries(rows.map((r) => [r.key, r.value]))
         await step('alerts', async () => {
+          alertsStarted = true
           state.alerts = await alarms.run(db, settings, deadline)
         })
         if (Date.now() >= nextPrune)
@@ -143,7 +143,8 @@ export function maintenance(s, io, signal, direct, alarms) {
         throw new Incomplete('Maintenance incomplete')
       return !signal.aborted
     } catch (error) {
-      if (!started) throw new MaintenanceDeferred('Maintenance did not start', { cause: error })
+      if (!alertsStarted && !(error instanceof Incomplete))
+        throw new MaintenanceDeferred('Alerts did not start', { cause: error })
       throw error
     } finally {
       if (locked) {

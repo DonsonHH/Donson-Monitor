@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useResource } from '@/app/api'
 import { useStream } from '@/app/stream'
-import { Apply, Empty, Loading, Back, State, mainButton } from '@/app/ui'
+import { Apply, Empty, Loading, Back, State, mainButton, tabStyle } from '@/app/ui'
 import { date, num, pct } from '@/app/format'
 import type { Alerts, LoadRule, Machine } from '@/app/types'
 import { useAccess } from './auth'
@@ -255,7 +255,7 @@ export default function AlertArea() {
         ) : (
           <GlassTabs
             aria-label="告警设置"
-            className="bg-white dark:bg-slate-800"
+            {...tabStyle}
             options={[
               { value: 'channels', label: '渠道' },
               { value: 'offline', label: '离线' },

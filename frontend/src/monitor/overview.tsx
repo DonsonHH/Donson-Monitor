@@ -25,7 +25,7 @@ import { useResource } from '@/app/api'
 import { useStream, useReload } from '@/app/stream'
 import type { Throughput } from '@/app/types'
 import { bytes, dash, date, period, reason, siteState, speed, state, total, ms, pathId } from '@/app/format'
-import { Connection, Empty, ErrorLine, Hours, Loading, Section, State, soft } from '@/app/ui'
+import { Connection, Empty, ErrorLine, Hours, Loading, Section, State, skyButton, soft } from '@/app/ui'
 import { metricBlue, metricTeal, Plot } from '@/app/plot'
 import { MachineList, Heartbeat } from './lists'
 import { useSites } from './sites'
@@ -80,6 +80,22 @@ export function LiveStatus() {
   const [opened, show] = useState(false)
   const { state, time, frozen } = useStream()
   const refresh = useReload()
+  // Delay the popover's GPU work until the first request for details.
+  if (!opened)
+    return (
+      <GlassButton
+        aria-label="连接详情"
+        aria-haspopup="dialog"
+        aria-expanded={false}
+        size="lg"
+        material="tinted"
+        className={`!px-5 ${skyButton}`}
+        onClick={() => show(true)}
+        icon={<ChevronDown />}
+      >
+        <Connection />
+      </GlassButton>
+    )
   const text = {
     connecting: '正在接收最新状态',
     live: '实时连接正常',
@@ -88,36 +104,22 @@ export function LiveStatus() {
     frozen: '正在查看只读快照',
   }[state]
   return (
-    <div className="connection-surface">
-      {!opened ? (
-        <GlassButton
-          aria-label="连接详情"
-          aria-haspopup="dialog"
-          aria-expanded={false}
-          size="lg"
-          material="tinted"
-          className="!px-5 bg-sky-100 text-sky-950"
-          onClick={() => show(true)}
-          icon={<ChevronDown />}
-        >
+    // The press halo samples this surface. A saturated backing can make it fully opaque.
+    <div className="inline-flex shrink-0 rounded-full bg-[#8b9cb0]/40 dark:bg-transparent">
+      <GlassPopover surface="liquid" defaultOpen>
+        <GlassPopoverTrigger aria-label="连接详情" className={skyButton}>
           <Connection />
-        </GlassButton>
-      ) : (
-        <GlassPopover surface="liquid" defaultOpen>
-          <GlassPopoverTrigger aria-label="连接详情" className="!text-sky-950">
-            <Connection />
-            <ChevronDown />
-          </GlassPopoverTrigger>
-          <GlassPopoverContent align="end">
-            <GlassPopoverTitle>{text}</GlassPopoverTitle>
-            <GlassPopoverDescription>
-              {time ? `上次更新于 ${date(frozen || time)}。` : '等待第一份完整状态。'}
-              {state === 'offline' ? '离线期间保留上次采样。' : ''}
-            </GlassPopoverDescription>
-            <GlassPopoverClose onClick={refresh}>重新连接</GlassPopoverClose>
-          </GlassPopoverContent>
-        </GlassPopover>
-      )}
+          <ChevronDown />
+        </GlassPopoverTrigger>
+        <GlassPopoverContent align="end" className="dark:text-white">
+          <GlassPopoverTitle>{text}</GlassPopoverTitle>
+          <GlassPopoverDescription>
+            {time ? `上次更新于 ${date(frozen || time)}。` : '等待第一份完整状态。'}
+            {state === 'offline' ? '离线期间保留上次采样。' : ''}
+          </GlassPopoverDescription>
+          <GlassPopoverClose onClick={refresh}>重新连接</GlassPopoverClose>
+        </GlassPopoverContent>
+      </GlassPopover>
     </div>
   )
 }

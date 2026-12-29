@@ -90,6 +90,60 @@ test('connection and lease errors retry on the next scan before counting any ale
   assert.equal(jobs.status().last_error, null)
 })
 
+test('failed settings reads retry next scan before consuming an alert deadline', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  let now = 0,
+    first = true
+  const alerts = []
+  const db = {
+    async query(sql) {
+      if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] }
+      if (first && sql.includes('from settings')) {
+        first = false
+        throw Error('settings unavailable')
+      }
+      return { rows: [], rowCount: 0 }
+    },
+    release() {},
+  }
+  const jobs = maintenance(
+    { pool: { connect: async () => db }, schedule: true },
+    {},
+    new AbortController().signal,
+    { due: async () => 0 },
+    { run: async () => alerts.push(now) },
+  )
+  const run = scheduleChecks(jobs, () => now)
+  now = 120000
+  await run()
+  assert.equal(jobs.status().last_error, 'database')
+  for (now = 135000; now <= 270000; now += scanSeconds * 1000) await run()
+  assert.deepEqual(alerts, [135000, 255000])
+  assert.equal(jobs.status().last_error, null)
+})
+
+test('a commit arriving as the previous refresh settles still reaches live viewers', async () => {
+  const first = Promise.withResolvers()
+  const seen = []
+  let revision = 1
+  const policies = policyRefresh({
+    fleet: {
+      invalidate() {
+        seen.push(revision)
+        return first.promise
+      },
+    },
+  })
+  const earlier = policies.refresh()
+  first.resolve()
+  // Finish the first read before the promise's cleanup callback runs.
+  await first.promise
+  revision++
+  await Promise.all([earlier, policies.refresh()])
+  await policies.close()
+  assert.deepEqual(seen, [1, 2])
+})
+
 test('a failed projection backs off, coalesces retries and stops on shutdown', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let count = 0

@@ -7,7 +7,7 @@ import {
   GlassAccordionTrigger,
 } from '@/components/liquid-glass/glass-accordion'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { Apply, CopyText, ErrorLine, Rows, Section, State, mainButton, soft } from '@/app/ui'
+import { Apply, CopyText, ErrorLine, Rows, Section, State, mainButton, soft, tabStyle } from '@/app/ui'
 import type { Session } from '@/app/types'
 import { Entry, Notice, must } from './fields'
 import { Secret } from './common'
@@ -263,7 +263,7 @@ export default function Security() {
           aria-label="安全设置"
           value={part}
           onValueChange={set}
-          className="bg-white dark:bg-slate-800"
+          {...tabStyle}
           options={[
             { value: 'profile', label: '账号' },
             { value: 'mfa', label: '双重验证' },

@@ -19,9 +19,9 @@ import {
 } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { ArrowLeft } from 'lucide-react'
-import { ApiError, request, describe } from '@/app/api'
-import { Loading, ErrorLine, Empty, mainButton, soft } from '@/app/ui'
-import { Appearance, Brand, Scene, skyButton } from '@/app/shell'
+import { ApiError, request, describe, OnRevoked } from '@/app/api'
+import { Loading, ErrorLine, Empty, mainButton, skyButton, soft } from '@/app/ui'
+import { Appearance, Brand, Scene } from '@/app/shell'
 import { Entry, must, useSubmit } from './fields'
 import type { Account, Session } from '@/app/types'
 
@@ -29,7 +29,7 @@ type Write = <T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', data
 type Draft = { page: string; revision: string; values: Record<string, string>; omitted: boolean }
 type Access = {
   session: Session
-  streamEnded: () => void
+  sessionEnded: () => void
   commit: (s: Session) => void
   write: Write
   logout: () => Promise<void>
@@ -191,6 +191,7 @@ function Verify({
     [code, setCode] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const onRevoked = useContext(OnRevoked)
   async function check() {
     if (busy) return
     setBusy(true)
@@ -200,11 +201,11 @@ function Verify({
         method: 'POST',
         csrf: session.csrf,
         data: { password, code },
+        onRevoked,
       })
       finish(account)
     } catch (e) {
       setError(describe(e))
-      if (e instanceof ApiError && e.code === 'unauthorized') window.dispatchEvent(new Event('session-check'))
     } finally {
       setBusy(false)
     }
@@ -278,7 +279,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     lastRoute = useRef(location.pathname),
     suspended = useRef(false),
     rotating = useRef(false),
-    streamRevoked = useRef(false),
+    revokedDuringRotation = useRef(false),
     generation = useRef(0),
     pending = useRef<Pending | null>(null),
     current = useRef<Account | null>(null)
@@ -333,11 +334,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     [dismiss, set],
   )
   const sessionKey = account?.authenticated ? account.csrf : null
-  // A close event can arrive after commit() changes the current identity but
-  // before React retires the old provider. Only the owning session may react.
-  const streamEnded = useCallback(() => {
+  // HTTP denials and socket closes can arrive after a new identity commits.
+  const sessionEnded = useCallback(() => {
     if (!current.current?.authenticated || current.current.csrf !== sessionKey) return
-    if (rotating.current) streamRevoked.current = true
+    if (rotating.current) revokedDuringRotation.current = true
     else void sync(true)
   }, [sessionKey, sync])
   useEffect(() => {
@@ -358,7 +358,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', visible)
     window.addEventListener('pageshow', page)
     window.addEventListener('session-check', check)
-    window.addEventListener('session-ended', other)
     window.addEventListener('online', check)
     const timer = setInterval(() => {
       if (!document.hidden && !suspended.current && current.current?.authenticated) check()
@@ -373,7 +372,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       window.removeEventListener('pageshow', page)
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('session-check', check)
-      window.removeEventListener('session-ended', other)
       window.removeEventListener('online', check)
     }
   }, [sync])
@@ -435,35 +433,36 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (rotating.current) throw cancelled()
       const replacesSession =
         /^\/api\/admin\/account(?:\/revoke|\/mfa\/(?:enable|disable|recovery-codes))?$/.test(path)
-      if (!replacesSession) return request<T>(path, { method, data, csrf: token, timeout: 40000 })
+      const send = () =>
+        request<T>(path, { method, data, csrf: token, timeout: 40000, onRevoked: sessionEnded })
+      if (!replacesSession) return send()
       // A successful identity change can revoke the old stream before its HTTP
       // reply carries the new session and, sometimes, one-time recovery codes.
       // Do not let a socket, fallback poll or older status read unmount this form.
       rotating.current = true
-      streamRevoked.current = false
+      revokedDuringRotation.current = false
       const rev = ++generation.current
       try {
-        const result = await request<T>(path, { method, data, csrf: token, timeout: 40000 })
+        const result = await send()
         if (rev !== generation.current || !current.current?.authenticated || current.current.csrf !== token)
           throw cancelled()
         return result
       } catch (e) {
         if (
           rev === generation.current &&
-          (streamRevoked.current || !(e instanceof ApiError) || e.status >= 500)
+          (revokedDuringRotation.current || !(e instanceof ApiError) || e.status >= 500)
         )
           void sync(true)
         throw e
       } finally {
         rotating.current = false
-        streamRevoked.current = false
+        revokedDuringRotation.current = false
       }
     }
     try {
       return await run(csrf)
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
-      if (e.code === 'unauthorized' || e.code === 'csrf_invalid') void sync(true)
       if (
         e.code !== 'step_up_required' ||
         pending.current ||
@@ -496,21 +495,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
       />
     )
   return (
-    <Gate.Provider key={workspace} value={{ session: account, commit, write, logout, draft, streamEnded }}>
-      {children}
-      {question && (
-        <Verify
-          session={account}
-          close={dismiss}
-          finish={(s) => {
-            if (pending.current !== question) return
-            set(s)
-            pending.current = null
-            prompt(null)
-            question.resolve(s)
-          }}
-        />
-      )}
-    </Gate.Provider>
+    <OnRevoked.Provider value={sessionEnded}>
+      <Gate.Provider key={workspace} value={{ session: account, commit, write, logout, draft, sessionEnded }}>
+        {children}
+        {question && (
+          <Verify
+            session={account}
+            close={dismiss}
+            finish={(s) => {
+              if (pending.current !== question) return
+              set(s)
+              pending.current = null
+              prompt(null)
+              question.resolve(s)
+            }}
+          />
+        )}
+      </Gate.Provider>
+    </OnRevoked.Provider>
   )
 }

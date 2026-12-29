@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+
+export const OnRevoked = createContext<(() => void) | undefined>(undefined)
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -16,7 +18,14 @@ export const describe = (error: unknown) =>
       : '暂时无法连接服务器'
 export async function request<T>(
   path: string,
-  options: { method?: string; data?: unknown; csrf?: string; signal?: AbortSignal; timeout?: number } = {},
+  options: {
+    method?: string
+    data?: unknown
+    csrf?: string
+    signal?: AbortSignal
+    timeout?: number
+    onRevoked?: () => void
+  } = {},
 ): Promise<T> {
   if (!path.startsWith('/api/')) throw Error('API path required')
   const { method = 'GET', data, csrf, signal, timeout = 15000 } = options
@@ -38,15 +47,14 @@ export async function request<T>(
   const value = await response.json().catch(() => null)
   if (!response.ok || value === null) {
     const code = value?.error || 'unavailable'
-    // The live stream owns its fallback poll. Only that stream can tell
-    // whether this response still belongs to the current connection.
+    // A late response belongs to the session that sent it. The live stream
+    // handles its own fallback poll after checking the connection generation.
     if (
-      response.status === 401 &&
+      !signal?.aborted &&
       path.startsWith('/api/admin/') &&
-      !path.startsWith('/api/admin/account') &&
-      path !== '/api/admin/overview'
+      ((response.status === 401 && code !== 'invalid_credentials') || code === 'csrf_invalid')
     )
-      window.dispatchEvent(new Event('session-ended'))
+      options.onRevoked?.()
     const message =
       typeof value?.message === 'string' && !/^[a-z_]+$/.test(value.message)
         ? value.message
@@ -70,6 +78,7 @@ interface Resource<T> {
   pending: boolean
 }
 export function useResource<T>(path: string | null, refreshMs = 0) {
+  const onRevoked = useContext(OnRevoked)
   const [current, set] = useState<Resource<T>>()
   const [revision, update] = useState(0)
   const refresh = useCallback(() => update((r) => r + 1), [])
@@ -92,7 +101,7 @@ export function useResource<T>(path: string | null, refreshMs = 0) {
       const id = version.current
       set((last) => ({ path, pending: true, value: last?.path === path ? last.value : undefined }))
       try {
-        const value = await request<T>(path, { signal: controller.signal })
+        const value = await request<T>(path, { signal: controller.signal, onRevoked })
         if (id === version.current) set({ path, value, pending: false })
       } catch (e) {
         if (id === version.current)
@@ -122,7 +131,7 @@ export function useResource<T>(path: string | null, refreshMs = 0) {
       stop()
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [path, revision, refreshMs])
+  }, [path, revision, refreshMs, onRevoked])
   return { ...(current?.path === path ? current : { pending: !!path }), refresh } as Partial<Resource<T>> & {
     refresh: () => void
   }

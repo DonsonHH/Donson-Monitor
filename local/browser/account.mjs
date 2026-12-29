@@ -47,6 +47,23 @@ try {
   await login(p)
   await other.locator('.machine-row').first().waitFor()
   await radio(p, '设置')
+  // This tab leaves the settings editor while a write is still in flight.
+  // Its session will be replaced by the MFA change before the denial arrives.
+  await input(p, '副标题', 'Pending synthetic edit')
+  await p.evaluate(() => {
+    const send = window.fetch
+    const gate = Promise.withResolvers()
+    window.fetch = async (path, init) => {
+      if (path === '/api/admin/settings' && init?.method === 'PATCH') {
+        window.fetch = send
+        window.releaseSave = gate.resolve
+        await gate.promise
+      }
+      return send(path, init)
+    }
+  })
+  await btn(p, '保存设置').click()
+  await p.waitForFunction(() => !!window.releaseSave)
   await radio(p, '安全')
   await heading('登录与密码')
   await radio(p, '双重验证')
@@ -70,6 +87,12 @@ try {
   await heading('保存一次性恢复码')
   assert.equal(on.recoveryCodes.length, 8)
   await p.getByText(on.recoveryCodes[0], { exact: false }).first().waitFor()
+  const denial = p.waitForResponse('**/api/admin/settings')
+  await p.evaluate(() => window.releaseSave())
+  assert.equal((await (await denial).json()).error, 'csrf_invalid')
+  await p.waitForTimeout(350)
+  assert(await p.getByText(on.recoveryCodes[0], { exact: false }).first().isVisible())
+  mark('a late settings denial cannot discard new recovery codes')
   await btn(p, '已妥善保存').click()
   await heading('双重验证')
   mark('enrolled, QR, recovery list shown only once')

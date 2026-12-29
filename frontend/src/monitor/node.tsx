@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { GlassTabs } from '@/components/liquid-glass'
-import { Back, Empty, ErrorLine, Hours, Loading, Rows, Section, Stat, State } from '@/app/ui'
+import { Back, Empty, ErrorLine, Hours, Loading, Rows, Section, Stat, State, tabStyle } from '@/app/ui'
 import {
   bytes,
   date,
@@ -122,7 +122,7 @@ export function NodeHistory({ id, admin = false }: { id: string; admin?: boolean
             value={metric}
             onValueChange={change}
             options={metrics}
-            className="bg-slate-100 dark:bg-slate-800"
+            {...tabStyle}
           />
           <div className="legend">
             {plot.lines.map(
@@ -156,7 +156,7 @@ export function NodeHistory({ id, admin = false }: { id: string; admin?: boolean
             <GlassTabs
               value={String(selected.id)}
               aria-label="检查线路"
-              className="bg-slate-100 dark:bg-slate-800"
+              {...tabStyle}
               options={pings.map((p) => ({ value: String(p.id), label: p.name }))}
               onValueChange={setPing}
             />

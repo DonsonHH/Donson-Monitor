@@ -16,9 +16,8 @@ import {
   GlassMenuItem,
   GlassMenuSeparator,
   NotFound,
-  skyButton,
 } from '@/app/shell'
-import { Loading, Connection } from '@/app/ui'
+import { Loading, Connection, skyButton } from '@/app/ui'
 import { AuthGate, useAccess } from './auth'
 import Machines from './machines'
 import '../styles/manage.css'
@@ -152,9 +151,9 @@ function Workspace() {
   )
 }
 function SignedIn() {
-  const { streamEnded } = useAccess()
+  const { sessionEnded } = useAccess()
   return (
-    <StreamProvider onRevoked={streamEnded}>
+    <StreamProvider onRevoked={sessionEnded}>
       <Workspace />
       <GlassToaster
         title="操作提示"

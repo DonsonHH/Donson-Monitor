@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useStream, useReload } from '@/app/stream'
 import { date, expiryDay, pathId, speedCap } from '@/app/format'
-import { Back, CopyText, Empty, Icon, Loading, Rows, Section, mainButton } from '@/app/ui'
+import { Back, CopyText, Empty, Icon, Loading, Rows, Section, mainButton, tabStyle } from '@/app/ui'
 import type { Machine, TrafficMode } from '@/app/types'
 import { MachineList, NodeSearch } from '@/monitor/lists'
 import { NodeHistory, Readings, Specs } from '@/monitor/node'
@@ -37,7 +37,7 @@ function Enrollment({ machine, token, dismiss }: { machine: Machine; token: stri
       />
       <GlassTabs
         aria-label="运行系统"
-        className="bg-slate-100 dark:bg-slate-800"
+        {...tabStyle}
         value={system}
         onValueChange={set}
         options={[
@@ -83,7 +83,7 @@ function Listing() {
             value={hidden}
             onValueChange={hide}
             aria-label="可见范围"
-            className="bg-slate-100 dark:bg-slate-800"
+            {...tabStyle}
             options={[
               { value: 'hide', label: '仅管理员' },
               { value: 'show', label: '公开' },
@@ -202,7 +202,7 @@ function Editor({ node: n }: { node?: Machine }) {
           <h1>{n ? '编辑节点' : '添加节点'}</h1>
           <GlassTabs
             aria-label="节点信息"
-            className="bg-slate-100 dark:bg-slate-800"
+            {...tabStyle}
             options={[
               { value: 'info', label: '基本' },
               { value: 'usage', label: '流量' },

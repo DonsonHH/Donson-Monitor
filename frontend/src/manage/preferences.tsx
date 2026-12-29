@@ -7,7 +7,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { Undo2, Send } from 'lucide-react'
 import type { Settings } from '@/app/types'
 import { request, useResource, ApiError } from '@/app/api'
-import { Apply, Empty, Loading, State, soft } from '@/app/ui'
+import { Apply, Empty, Loading, State, soft, tabStyle } from '@/app/ui'
 import { Choice, Entry, NumberEntry, Notice, must } from './fields'
 import { useAccess } from './auth'
 
@@ -31,7 +31,7 @@ export function SettingsForm({ page }: { page: Page }) {
   return value ? <Editor initial={value} key={page} page={page} /> : <Loading />
 }
 function Editor({ initial, page }: { initial: Settings; page: Page }) {
-  const { write, draft: pending } = useAccess()
+  const { write, draft: pending, sessionEnded } = useAccess()
   const [recovered] = useState(() => (pending.current?.page === page ? pending.current : null))
   const [original, replace] = useState(initial),
     [draft, change] = useState(() => ({ ...initial.values, ...recovered?.values })),
@@ -91,7 +91,7 @@ function Editor({ initial, page }: { initial: Settings; page: Page }) {
     setBusy('reloading')
     setReloadFailed(false)
     try {
-      const next = await request<Settings>(endpoint, { signal: controller.signal })
+      const next = await request<Settings>(endpoint, { signal: controller.signal, onRevoked: sessionEnded })
       if (!controller.signal.aborted) accept(next)
     } catch {
       if (!controller.signal.aborted) setReloadFailed(true)
@@ -196,7 +196,7 @@ function Editor({ initial, page }: { initial: Settings; page: Page }) {
               value={section}
               onValueChange={choose}
               aria-label="采样设置"
-              className="bg-slate-100 dark:bg-slate-800"
+              {...tabStyle}
               options={[
                 { value: 'pace', label: '上报' },
                 { value: 'history', label: '历史' },

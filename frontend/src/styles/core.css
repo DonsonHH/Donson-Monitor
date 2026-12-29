@@ -326,26 +326,28 @@ h2 em {
     linear-gradient(to bottom, transparent 26%, var(--mist) 74%, var(--bg)),
     linear-gradient(103deg, var(--sky-top) 4%, var(--sky-edge) 85%);
 }
-.connection-surface {
-  flex: none;
-  display: inline-flex;
-  border-radius: 9999px;
-  background: rgb(210 235 255 / 0.77);
-}
-.connection-surface .connection[data-link='live'] i {
+:root:not(.dark) .headline .connection[data-link='live'] i {
   background: #01845d;
 }
-.toolbar .sky-tabs {
-  background-color: rgb(222 240 255 / 0.91);
-  box-shadow: inset 0 1px 0 #ffffff9c, 0 3px 16px #06255421;
+.control-tabs {
+  background-color: var(--fill);
 }
-.toolbar .sky-tabs [role='radio'] {
+.toolbar .control-tabs {
+  background-color: rgb(222 240 255 / 0.91);
+  box-shadow:
+    inset 0 1px 0 #ffffff9c,
+    0 3px 16px #06255421;
+}
+.control-tabs [role='radio'] {
   color: #345372;
 }
-.toolbar .sky-tabs [role='radio']:is([aria-checked='true'], :hover) {
+.control-tabs [role='radio']:hover {
   color: #0b3975;
 }
-.toolbar .sky-tabs [aria-checked='true'] > [aria-hidden] {
+.control-tabs [role='radio'][aria-checked='true'] {
+  color: white;
+}
+.control-tabs [aria-checked='true'] > [aria-hidden] {
   box-shadow: 0 2px 5px #0e407525;
 }
 .toolbar .appearance {
@@ -354,8 +356,17 @@ h2 em {
 .toolbar .appearance [role='radio'] {
   padding-inline: 9px;
 }
-.toolbar .appearance [aria-checked='true'] {
-  color: #115bc3;
+.dark .toolbar .control-tabs {
+  background-color: rgb(20 36 56 / 0.9);
+  box-shadow:
+    inset 0 1px 0 #c5e1ff38,
+    0 3px 16px #06142733;
+}
+.dark .control-tabs [role='radio'] {
+  color: #c4d7ee;
+}
+.dark .control-tabs [role='radio']:is([aria-checked='true'], :hover) {
+  color: #fff;
 }
 .mobile-dock {
   --glass-tint: #d1e4fb;

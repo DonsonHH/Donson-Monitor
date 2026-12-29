@@ -11,7 +11,7 @@ import {
 } from '@/components/liquid-glass/glass-menu'
 import { GlassTabBar, GlassTabBarPanel } from '@/components/liquid-glass/glass-tab-bar'
 import { useIsSmall, useStream } from './stream'
-import { iconSize, mainButton } from './ui'
+import { iconSize, mainButton, skyButton, tabStyle } from './ui'
 import { LiveStatus, Summary } from '@/monitor/overview'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
@@ -20,7 +20,6 @@ const modes = [
   { value: 'dark', label: <Moon aria-hidden />, 'aria-label': '深色' },
   { value: 'auto', label: <Monitor aria-hidden />, 'aria-label': '跟随系统' },
 ]
-export const skyButton = 'bg-sky-100 text-sky-950'
 export function readTheme() {
   try {
     const mode = localStorage.getItem('monitor.appearance')
@@ -52,8 +51,8 @@ export function Appearance() {
   return (
     <GlassTabs
       aria-label="切换外观"
-      className="sky-tabs appearance bg-sky-100/90"
-      highlightClassName="bg-white"
+      {...tabStyle}
+      className={`${tabStyle.className} appearance`}
       surface="liquid"
       value={theme}
       options={modes}
@@ -147,8 +146,7 @@ export function Nav({ items, active }: { items: typeof entries; active: string }
   return (
     <GlassTabs
       surface="liquid"
-      className="sky-tabs bg-sky-100/90"
-      highlightClassName="bg-white"
+      {...tabStyle}
       aria-label="主导航"
       options={items}
       value={active}

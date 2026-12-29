@@ -8,6 +8,12 @@ import { describe } from './api'
 import { useStream } from './stream'
 
 export const mainButton = 'bg-blue-600 text-white dark:bg-blue-500 dark:text-white'
+// Use one selected text color so a moving glass lens stays readable across theme changes.
+export const tabStyle = {
+  className: 'control-tabs bg-slate-100 dark:bg-slate-800',
+  highlightClassName: 'bg-[#18569c] dark:bg-[#385679]',
+}
+export const skyButton = 'bg-sky-100 text-sky-950 dark:bg-[#20354f] dark:text-[#edf4ff]'
 export const soft = 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-50'
 export const fieldTint = 'bg-slate-100 text-slate-950 dark:bg-slate-700 dark:text-slate-50'
 export const iconSize = { md: 'w-10 !px-0', lg: 'w-12 !px-0', sm: 'w-8 !px-0', xl: 'w-16 !px-0' } as const
@@ -214,7 +220,7 @@ export function Hours({
   return (
     <GlassTabs
       aria-label="历史范围"
-      className="bg-slate-100 dark:bg-slate-800"
+      {...tabStyle}
       value={String(value)}
       onValueChange={(v) => change(Number(v))}
       options={options.map((n) => ({ value: String(n), label: n >= 24 ? `${n / 24} 天` : `${n} 小时` }))}

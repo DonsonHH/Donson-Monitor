@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useResource } from '@/app/api'
 import { useStream } from '@/app/stream'
-import { Back, Empty, ErrorLine, Hours, Loading, Section, Rows, mainButton } from '@/app/ui'
+import { Back, Empty, ErrorLine, Hours, Loading, Section, Rows, mainButton, tabStyle } from '@/app/ui'
 import { NotFound } from '@/app/shell'
 import type { Series, Task } from '@/app/types'
 import { PingGraph } from '@/monitor/node'
@@ -43,7 +43,7 @@ function Listing({ past = false }: { past?: boolean }) {
       />
       <GlassTabs
         aria-label="任务范围"
-        className="bg-slate-100 dark:bg-slate-800"
+        {...tabStyle}
         value={past ? 'past' : 'live'}
         onValueChange={(v) => go(base + (v === 'past' ? '/archive' : ''))}
         options={[

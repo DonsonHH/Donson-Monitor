@@ -27,8 +27,11 @@ export function policyRefresh(services) {
   function start() {
     if (closed || running) return running
     clearTimeout(timer)
+    timer = undefined
     running = apply().finally(() => {
       running = null
+      // A commit can arrive after the last read, before this cleanup runs.
+      if (dirty && !timer) return start()
     })
     return running
   }

@@ -24,7 +24,7 @@ import {
   pathId,
   siteOrigin,
 } from '@/app/format'
-import { Empty, ErrorLine, Loading, Meter, State } from '@/app/ui'
+import { Empty, ErrorLine, Loading, Meter, State, tabStyle } from '@/app/ui'
 import type { Machine, Website } from '@/app/types'
 import { useSites } from './sites'
 
@@ -167,7 +167,7 @@ export function Nodes() {
         <GlassTabs
           aria-label="节点状态"
           value={filter}
-          className="bg-slate-100 dark:bg-slate-800"
+          {...tabStyle}
           onValueChange={setFilter}
           options={[
             { value: 'all', label: '全部' },
@@ -180,7 +180,7 @@ export function Nodes() {
         <NodeSearch nodes={roster} />
         <GlassTabs
           aria-label="节点排序"
-          className="sort-order bg-slate-100 dark:bg-slate-800"
+          {...tabStyle}
           size="sm"
           value={order}
           onValueChange={setOrder}
@@ -290,7 +290,7 @@ export function Sites() {
         </h1>
         <GlassTabs
           aria-label="网站状态"
-          className="bg-slate-100 dark:bg-slate-800"
+          {...tabStyle}
           value={filter}
           onValueChange={set}
           options={[

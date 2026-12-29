@@ -7,6 +7,72 @@ const choice = (page, name) => page.getByRole('radio', { name, exact: true })
 const theme = async (page, expected) => {
   await page.locator(`html[data-theme="${expected}"]`).waitFor()
 }
+async function checkTracks(page, dark) {
+  const tracks = await page
+    .locator('.toolbar')
+    .getByRole('radiogroup')
+    .evaluateAll((groups) => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      const brightness = (color) => {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      return groups.map((group) => {
+        const highlight = group.querySelector('[aria-checked=true] > [aria-hidden]')
+        return [
+          brightness(getComputedStyle(group).backgroundColor),
+          brightness(getComputedStyle(highlight).backgroundColor),
+          brightness(getComputedStyle(highlight.parentElement).color),
+        ]
+      })
+    })
+  assert(tracks.length)
+  for (const [track, highlight, text] of tracks) {
+    assert(Math.abs(highlight - track) > 25, 'Selected tab must stand out from the track')
+    assert.equal(track < 128, dark, `Unexpected track brightness ${track}`)
+    assert(text - highlight > 120, 'Both themes need light text over the moving selection')
+  }
+}
+async function checkOpening(trigger) {
+  // A still screenshot misses a flash in the first few frames. A soft halo may
+  // extend past the panel, but must not paint an opaque rectangle around it.
+  await tab.evaluate(() => {
+    window.rimAlpha = []
+    const sample = () => {
+      const panel = document.querySelector('[role=dialog]')
+      const canvas = panel?.querySelector('canvas')
+      if (canvas && canvas.width && canvas.height) {
+        const box = panel.getBoundingClientRect()
+        const frame = canvas.getBoundingClientRect()
+        const x = Math.floor(((box.right + 9 - frame.left) * canvas.width) / frame.width)
+        const y = Math.floor(((box.top + box.height / 2 - frame.top) * canvas.height) / frame.height)
+        if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height)
+          window.rimAlpha.push(canvas.getContext('2d').getImageData(x, y, 1, 1).data[3])
+      }
+      window.rimFrame = requestAnimationFrame(sample)
+    }
+    sample()
+  })
+  await trigger.click()
+  await panelVisible(tab.getByRole('button', { name: '重新连接', exact: true }))
+  await tab.waitForTimeout(450)
+  const samples = await tab.evaluate(() => {
+    cancelAnimationFrame(window.rimFrame)
+    return window.rimAlpha
+  })
+  if (await tab.locator('[role=dialog][data-glass-tone]:not([data-glass-off])').count())
+    assert(samples.length, 'No frames sampled during opening')
+  assert(
+    samples.every((alpha) => alpha < 128),
+    `Opaque popover rim (alpha ${Math.max(...samples)})`,
+  )
+  await tab.keyboard.press('Escape')
+  await tab.getByRole('dialog').waitFor({ state: 'hidden' })
+  await tab.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '连接详情')
+}
 async function hitTarget(control) {
   await control.click({ trial: true })
   assert(
@@ -43,11 +109,18 @@ try {
   await tab.goto(origin, { waitUntil: 'domcontentloaded' })
   await tab.locator('.connection[data-link=live]').waitFor()
   await theme(tab, 'dark')
+  const connection = tab.getByRole('button', { name: '连接详情', exact: true })
+  await checkOpening(connection)
+  await checkOpening(connection)
+  await checkTracks(tab, true)
   const auto = choice(tab, '跟随系统')
   await hitTarget(auto)
   assert(await auto.isChecked())
   await choice(tab, '浅色').click()
   await theme(tab, 'light')
+  await checkTracks(tab, false)
+  await checkOpening(connection)
+  console.log('OK first and repeated clicks have no opaque popover rim and restore focus on Escape')
   await choice(tab, '浅色').press('ArrowRight')
   await theme(tab, 'dark')
   await tab.emulateMedia({ colorScheme: 'light' })
@@ -61,6 +134,7 @@ try {
   await choice(other, '浅色').click()
   await theme(tab, 'light')
   await theme(other, 'light')
+  await checkTracks(other, false)
   await tab.bringToFront()
   await tab.reload({ waitUntil: 'domcontentloaded' })
   await theme(tab, 'light')
@@ -75,9 +149,8 @@ try {
   await tab.getByRole('button', { name: '连接详情' }).click()
   await panelVisible(tab.getByRole('button', { name: '重新连接', exact: true }))
   await tab.keyboard.press('Escape')
-  const connection = tab.getByRole('button', { name: '连接详情', exact: true })
   await tab.getByRole('button', { name: '重新连接', exact: true }).waitFor({ state: 'hidden' })
-  await connection.focus()
+  await tab.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '连接详情')
   await connection.press('Enter')
   await panelVisible(tab.getByRole('button', { name: '重新连接', exact: true }))
   const nextSocket = tab.waitForEvent('websocket')
@@ -91,6 +164,7 @@ try {
   await other.getByLabel('密码', { exact: true }).fill(state.password)
   await other.getByLabel('密码', { exact: true }).press('Enter')
   await other.locator('.machine-row').first().waitFor()
+  await checkTracks(other, false)
   const menu = other.getByRole('button', { name: '账号菜单' })
   await hitTarget(menu)
   await menu.click()

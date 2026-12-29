@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useResource, describe, ApiError } from '@/app/api'
 import { useStream } from '@/app/stream'
-import { Apply, Back, Empty, ErrorLine, Loading, Section, Rows, mainButton } from '@/app/ui'
+import { Apply, Back, Empty, ErrorLine, Loading, Section, Rows, mainButton, tabStyle } from '@/app/ui'
 import { NotFound } from '@/app/shell'
 import type { Sites, ManagedSite } from '@/app/types'
 import { SiteFacts, CheckPages } from '@/monitor/website'
@@ -153,7 +153,7 @@ function Editor({ site }: { site?: ManagedSite }) {
           <h1>{site ? '编辑网站' : '添加网站'}</h1>
           <GlassTabs
             aria-label="监测配置"
-            className="bg-slate-100 dark:bg-slate-800"
+            {...tabStyle}
             options={[
               { value: 'target', label: '目标' },
               { value: 'policy', label: '判定' },
@@ -393,7 +393,7 @@ function Single({ edit = false }: { edit?: boolean }) {
             <GlassTabs
               aria-label="记录版本"
               value={log}
-              className="bg-slate-100 dark:bg-slate-800"
+              {...tabStyle}
               onValueChange={setLog}
               options={[
                 { value: 'live', label: '当前' },

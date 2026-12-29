@@ -181,6 +181,16 @@ try {
   await save(b).waitFor()
   assert(await save(b).isDisabled())
   console.log('OK replacing a session without a broadcast cannot inherit the previous form')
+  // The owner of a rejected write must still discard its private editor.
+  await b.route('**/api/session', (route) => route.fulfill({ json: { authenticated: false } }), { times: 1 })
+  await b.route(endpoint, (route) => route.fulfill({ status: 401, json: { error: 'unauthorized' } }), {
+    times: 1,
+  })
+  await pick('Webhook')
+  await submit(b, 401)
+  await b.getByRole('heading', { name: '管理员登录' }).waitFor()
+  assert.equal(await b.getByRole('combobox', { name: '发送方式' }).count(), 0)
+  console.log('OK a denied write from the current session hides private settings')
 } finally {
   await finish()
 }

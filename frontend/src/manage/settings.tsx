@@ -11,7 +11,7 @@ import {
 import { useResource } from '@/app/api'
 import { useIsSmall } from '@/app/stream'
 import { date, bytes, duration, pct, num, portion } from '@/app/format'
-import { Empty, ErrorLine, Icon, Loading, Rows, Section, State, Stat, soft, Meter } from '@/app/ui'
+import { Empty, ErrorLine, Icon, Loading, Rows, Section, State, Stat, soft, Meter, tabStyle } from '@/app/ui'
 import { NotFound } from '@/app/shell'
 import type { Audit, SystemInfo } from '@/app/types'
 import { SettingsForm } from './preferences'
@@ -273,7 +273,7 @@ export default function Preferences() {
             options={nav}
             onValueChange={choose}
             aria-label="设置分类"
-            className="bg-white dark:bg-slate-800"
+            {...tabStyle}
           />
         )}
       </div>
