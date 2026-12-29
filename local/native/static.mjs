@@ -20,7 +20,10 @@ const mime = {
 }
 
 // Build the allow-list at startup. No request path ever becomes a filesystem path.
-export async function assets(root = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))) {
+export async function assets(root, consoleAccess = false) {
+  root ??= fileURLToPath(
+    new URL(consoleAccess ? '../../frontend/console/' : '../../frontend/dist/', import.meta.url),
+  )
   const files = new Map()
   async function walk(dir, prefix) {
     const entries = await readdir(dir, { withFileTypes: true })
@@ -39,6 +42,7 @@ export async function assets(root = fileURLToPath(new URL('../../frontend/dist/'
     if (error.code !== 'ENOENT') throw error
   })
   return async (req, res, pathname) => {
+    if (!consoleAccess && /^\/(?:admin|login)(?:\/|$)/i.test(pathname)) throw problem(404, 'not_found')
     const route =
       pathname === '/' ||
       /^\/(?:admin|login|instance|telemetry|nodes|websites|sites)(?:\/[\w-]+)*\/?$/.test(pathname)
@@ -60,7 +64,7 @@ export async function assets(root = fileURLToPath(new URL('../../frontend/dist/'
     res.setHeader('Content-Length', file.length)
     res.setHeader('Vary', 'Accept-Encoding')
     if (format) res.setHeader('Content-Encoding', format[0])
-    if (/^\/assets\/[\w.-]+-[\w-]{8,}\.(js|css|woff2|svg|png|webp|avif)$/.test(url))
+    if (!consoleAccess && /^\/assets\/[\w.-]+-[\w-]{8,}\.(js|css|woff2|svg|png|webp|avif)$/.test(url))
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     if (req.method === 'HEAD') return res.end()
     await pipeline(createReadStream(file.path), res)

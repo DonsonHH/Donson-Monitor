@@ -100,6 +100,7 @@ test('existing password logs in, its session is bound to one CSRF token and logo
     'csrf',
     'expiresAt',
     'mfa',
+    'publicOrigin',
     'recoveryRemaining',
     'username',
     'verifiedUntil',

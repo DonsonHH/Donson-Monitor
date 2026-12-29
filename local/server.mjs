@@ -1,5 +1,5 @@
 import { locks } from './native/locks.mjs'
-import { config, connect, identityCheck } from './config.mjs'
+import { config, connect, identityCheck, consolePort } from './config.mjs'
 import { readWebsitePolicy } from './probe-policy.mjs'
 import { serve } from './native/serve.mjs'
 import { isAbsolute } from 'node:path'
@@ -110,6 +110,7 @@ export async function start(c) {
       origin: c.origin,
       jwt: c.jwt,
       port: c.port,
+      adminPort: candidate ? undefined : consolePort(c),
       schedule: c.schedule === true,
       websitePolicy: candidate ? [] : await readWebsitePolicy(process.env.MONITOR_WEBSITE_POLICY),
       snapshot: candidate ? state.snapshot : undefined,

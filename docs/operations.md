@@ -19,7 +19,7 @@ node local/setup.mjs prepare "$HOME/monitor-secrets" https://monitor.example.org
 
 把示例网址换成自己的规范 HTTPS 来源，末尾不带路径或斜杠。`prepare` 只创建新目录，生成独立的运行密钥、数据库角色密码、归档密钥和初始登录信息。目录必须位于程序目录以外。Linux 目录权限使用 `0700`，配置文件使用 `0600`。Windows 请使用当前账号专有的目录及 ACL。
 
-1. 用本地编辑器打开 `monitor-secrets/setup.json`。填入 `target` 中的本地数据库连接信息。默认 Web 端口为 `9462`，先确认可用。保留 `dedicated` 及生成的三个独立密钥。
+1. 用本地编辑器打开 `monitor-secrets/setup.json`。填入 `target` 中的本地数据库连接信息。先确认访客端口 `port` 和管理端口 `adminPort` 均可用，默认分别为 `9462` 和 `9463`。两者必须不同。保留 `dedicated` 及生成的三个独立密钥。
 2. 执行以下命令。`install` 仅初始化空库并创建初始管理员。已存在角色或数据表时会拒绝重装。初始化失败后先检查错误和已有的运行配置。
 
    ```sh
@@ -28,15 +28,27 @@ node local/setup.mjs prepare "$HOME/monitor-secrets" https://monitor.example.org
    ```
 
 3. 反向代理把该域名转发至 `http://127.0.0.1:9462`，保留原 `Host`、`Origin` 和 WebSocket 升级头。为 API 与 HTML 禁用共享缓存。仅对带内容哈希的静态资源设置长期缓存。清理传入的客户端地址头，并按[安全说明](../SECURITY.md)用可信来源地址覆盖。代理空闲超时应大于服务的 25 秒连接保活间隔，建议至少 75 秒。
-4. 在主机上确认以下请求均成功。首页与管理入口检查应通过真正的外部 HTTPS 地址完成。
+4. 在主机上确认以下请求均成功。通过外部 HTTPS 地址检查总览、节点详情和网站列表。公网 `/admin`、`/admin/login`、`/api/session` 和管理 WebSocket 握手均应返回 404。
 
    ```sh
    curl --fail -H 'Host: monitor.example.org' http://127.0.0.1:9462/api/setup/status
    curl --fail -H 'Host: monitor.example.org' http://127.0.0.1:9462/api/public/bootstrap
    ```
 
-5. 打开 `/admin`，用 `first-login.json` 中的账号与随机密码登录，修改初始密码并安全移除初始密码文件。建议启用双重验证，恢复码离线保存。在管理台创建节点并按[探针接入](../agent/README.md)完成绑定。
+5. 按下节建立私有连接，用 `first-login.json` 中的账号与随机密码登录，修改初始密码并安全移除初始密码文件。建议启用双重验证，恢复码离线保存。在管理台创建节点并按[探针接入](../agent/README.md)完成绑定。
 6. 常驻运行时只让低权限服务用户读取 `runtime.json`。可用 systemd 的 `LoadCredential` 传入只读副本，服务的 `MONITOR_CONFIG` 指向该副本的绝对路径。工作目录固定在已校验版本，启动命令为 `node local/server.mjs`。数据库所有者配置与归档密钥不应交给 Web 服务。
+
+## 打开管理台
+
+在管理电脑通过受信任的私有网络连接服务器。以下示例需要已配对的 SSH 主机和允许转发到管理端口的账号。把 `monitor-host` 换成你的 SSH 别名。核对主机密钥，保持该终端打开。
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:9463:127.0.0.1:9463 -L "[::1]:9463:127.0.0.1:9463" monitor-host
+```
+
+确认 IPv4 和 IPv6 回环端口都已绑定，再用 Chrome 或 Firefox 打开 [本机管理台](http://monitor.localhost:9463/admin)。本机到服务器之间的连接由 SSH 加密。若修改了 `adminPort`，请同步替换命令和浏览器地址内的所有 `9463`。必须使用 `monitor.localhost`，直接用 IP 地址访问会被拒绝。不要通过外部代理解析此名称。
+
+登录后可以在同一本机入口切回访客视图。复制的探针启动命令使用运行配置中的公开 HTTPS 地址。完成管理后先退出账号，再关闭 SSH 连接。使用已配置的专用桌面启动器时，直接启动它即可。
 
 ## 调度和监测结果
 
@@ -84,3 +96,5 @@ sha256sum "$HOME/monitor-backup-01.signal"
 单实例把会话和实时连接保存在内存中，重启后管理员需要重新登录。新版在数据库中持有写入锁，避免第二个新版实例意外同时写入。旧版不认识这把锁，切换前仍须保证前一个进程已经退出。先在独立库验证实际安装结构和新旧写入，再做加密备份、恢复和版本清单校验。
 
 升级兼容的本地部署时保留数据目录、运行密钥和现有配置。准备独立版本目录，停旧 Web、原子替换程序目录指针、启动新 Web。检查本机接口、外部资源哈希、探针重新上报、历史入库和检查调度。需要回退时只切回旧程序，保留最新数据库以及切换后的新增记录。跨数据库版本迁移须另做兼容验证。本工具不接管任意第三方云库。
+
+从 3.0.2 或更早版本升级时，旧的单入口程序会公开登录页。先验证私有连接，并准备同样关闭公网管理的应急包。不要把旧管理资源混入访客目录，旧缓存中可能还有可打开的旧页面。验证公网接口确实拒绝登录和管理请求。旧配置缺省 `adminPort` 时使用 9463，启动前检查该端口。若新管理入口故障，应先保留监测功能和公网限制。

@@ -59,8 +59,11 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
     /Snapshot not approved/,
   )
   const port = await freePort(),
-    origin = 'https://monitor.example.org'
+    adminPort = await freePort(),
+    origin = 'https://monitor.example.org',
+    desk = `http://monitor.localhost:${adminPort}`
   const runtime = {
+    adminPort,
     origin,
     port,
     jwt: c.jwt,
@@ -82,17 +85,17 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
     operate({ ...accepted, approvedReceipt: random() }, 'activate'),
     /Snapshot not approved/,
   )
-  const get = (path, body, host = 'monitor.example.org') =>
+  const get = (path, body, host = 'monitor.example.org', consoleAccess = false) =>
     new Promise((ok, no) => {
       const r = request(
         {
-          port,
+          port: consoleAccess ? adminPort : port,
           hostname: '127.0.0.1',
           path,
           method: body ? 'POST' : 'GET',
           headers: {
             Host: host,
-            Origin: origin,
+            Origin: consoleAccess ? desk : origin,
             'Content-Type': 'application/json',
             'CF-Connecting-IP': '192.0.2.11',
           },
@@ -105,6 +108,7 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
       )
       r.on('error', no).end(body ? JSON.stringify(body) : undefined)
     })
+  const local = (path, body) => get(path, body, new URL(desk).host, true)
   // An approved loopback candidate may read an inactive, matching snapshot. It must not promote it.
   const candidate = { ...runtime, mode: 'candidate', snapshot: counts.snapshot, schedule: false }
   await assert.rejects(start({ ...candidate, schedule: true }))
@@ -146,7 +150,8 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
   ]) {
     assert.equal((await get(path, {})).status, 404, path)
   }
-  assert.equal((await get('/api/admin/websites/1/check', {})).status, 401)
+  assert.equal((await get('/api/admin/websites/1/check', {})).status, 404)
+  assert.equal((await local('/api/admin/websites/1/check', {})).status, 401)
   assert.equal((await get('/api/preview')).status, 404)
   assert.equal((await get('/api/setup/database/init', {})).status, 404)
   assert.equal((await get('/__tick', {})).status, 404)
@@ -154,11 +159,11 @@ test('release uses the restricted role, verifies MFA, disallows import after pro
   const b = await get('/api/public/bootstrap')
   assert.equal(b.status, 200)
   assert.equal(JSON.parse(b.data).clients.length, 9)
-  const auth = await get('/api/login', { username: 'preview', password })
+  const auth = await local('/api/login', { username: 'preview', password })
   assert.equal(auth.status, 200)
   const challenge = JSON.parse(auth.data).challenge
   assert.ok(challenge)
-  const mfa = await get('/api/login/mfa', {
+  const mfa = await local('/api/login/mfa', {
     challenge,
     method: 'recovery_code',
     code: recovery.codes[0],

@@ -19,3 +19,4 @@ async function walk(dir) {
   }
 }
 await walk(fileURLToPath(new URL('../frontend/dist/', import.meta.url)))
+await walk(fileURLToPath(new URL('../frontend/console/', import.meta.url)))

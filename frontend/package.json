@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "lint": "node verify-glass.mjs && tsc -b",
-    "build": "node verify-glass.mjs && tsc -b && vite build",
+    "build": "node verify-glass.mjs && tsc -b && vite build && vite build --mode console --outDir console",
     "preview": "vite preview"
   },
   "dependencies": {

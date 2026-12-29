@@ -22,7 +22,7 @@ const GiB = 1024 ** 3
 const nodePath = (id: string) => listPath + '/' + pathId(id)
 function Enrollment({ machine, token, dismiss }: { machine: Machine; token: string; dismiss?: () => void }) {
   const [system, set] = useState('linux')
-  const origin = location.origin
+  const origin = useAccess().session.publicOrigin
   const script =
     system === 'windows'
       ? `$env:MONITOR_SERVER = '${origin}'\n$env:MONITOR_TOKEN = Read-Host 'Token' -MaskInput\ntry {\n    .\\monitor-agent.exe --check-config\n    if ($LASTEXITCODE -eq 0) { .\\monitor-agent.exe }\n} finally {\n    Remove-Item -LiteralPath Env:MONITOR_TOKEN -ErrorAction SilentlyContinue\n}`

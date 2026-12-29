@@ -53,6 +53,7 @@ try {
   }
   assert(owned, 'Preview readiness timed out')
   for (const suite of [
+    'entrances',
     'public',
     'readings',
     'appearance',

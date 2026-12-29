@@ -13,7 +13,7 @@ import './styles/monitor.css'
 
 const NodeDetail = lazy(() => import('./monitor/node'))
 const SiteDetail = lazy(() => import('./monitor/website'))
-const AccountArea = lazy(() => import('./manage/area'))
+const AccountArea = import.meta.env.MODE === 'console' ? lazy(() => import('./manage/area')) : null
 function RedirectNode() {
   const { id } = useParams()
   return <Navigate replace to={'/nodes/' + encodeURIComponent(id || '')} />
@@ -74,8 +74,8 @@ function App() {
         <div id="viewport">
           <Suspense fallback={<Loading />}>
             <Routes>
-              <Route path="/admin/*" element={<AccountArea />} />
-              <Route path="/login" element={<Navigate replace to="/admin/login" />} />
+              {AccountArea && <Route path="/admin/*" element={<AccountArea />} />}
+              {AccountArea && <Route path="/login" element={<Navigate replace to="/admin/login" />} />}
               <Route path="/*" element={<Public />} />
             </Routes>
           </Suspense>

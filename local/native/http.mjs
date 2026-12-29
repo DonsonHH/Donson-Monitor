@@ -124,7 +124,6 @@ function parsePath(raw, base) {
 }
 
 export function router(s) {
-  const host = new URL(s.origin).host
   const routes = new Map()
   function route(method, path, permission, handler) {
     if (
@@ -144,16 +143,20 @@ export function router(s) {
     list.sort((a, b) => a.params.length - b.params.length)
     routes.set(key, list)
   }
-  async function dispatch(req, res, socket = false) {
+  async function dispatch(req, res, entry, socket = false) {
+    // Only the accepting server selects the audience. Both peers can be loopback proxies.
+    const { origin: source, access, staticFile } = entry
+    const host = new URL(source).host
     if (req.headers.host?.toLowerCase() !== host || req.headersDistinct.host?.length !== 1)
       throw problem(404, 'not_found')
-    const url = parsePath(req.url, s.origin)
+    const url = parsePath(req.url, source)
     const method = socket ? 'WS' : req.method
-    const proxyIp = !s.sandbox && s.origin.startsWith('https:') ? req.headers['cf-connecting-ip'] : null
+    const proxyIp =
+      access === 'public' && source.startsWith('https:') ? req.headers['cf-connecting-ip'] : null
     const ip = proxyIp && isIP(proxyIp) ? proxyIp : req.socket.remoteAddress
     if (!url.pathname.startsWith('/api/')) {
       if (socket || !['GET', 'HEAD'].includes(method)) throw problem(404, 'not_found')
-      await s.staticFile(req, res, url.pathname)
+      await staticFile(req, res, url.pathname)
       return
     }
     const parts = url.pathname.split('/')
@@ -164,9 +167,12 @@ export function router(s) {
     const { permission, handler } = found
     if (s.snapshot && (socket || method !== 'GET' || permission !== 'public'))
       throw problem(423, 'read_only', '快照仅供查看')
+    if (access === 'public' && permission !== 'public' && permission !== 'agent')
+      throw problem(404, 'not_found')
+    if (access === 'console' && permission === 'agent') throw problem(404, 'not_found')
     const origin = req.headers.origin
     if (
-      (origin !== undefined && origin !== s.origin) ||
+      (origin !== undefined && origin !== source) ||
       (method !== 'GET' && !origin && permission !== 'agent')
     )
       throw problem(403, 'bad_origin', '请求来源与本站不符')
@@ -174,7 +180,7 @@ export function router(s) {
       throw problem(403, 'cross_site')
     if (
       !s.limit(
-        `${socket ? 'upgrade' : 'http'}:${permission}:${ip}`,
+        `${access}:${socket ? 'upgrade' : 'http'}:${permission}:${ip}`,
         permission === 'agent' ? 1800 : socket ? 60 : 360,
         60000,
       )

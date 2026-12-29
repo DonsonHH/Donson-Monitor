@@ -83,6 +83,7 @@ export function sessions(s) {
     return {
       authenticated: true,
       username: session.actor.username,
+      publicOrigin: s.origin,
       csrf: session.csrf,
       mfa: row.enabled,
       recoveryRemaining: row.remaining,

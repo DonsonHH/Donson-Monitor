@@ -1,6 +1,7 @@
 # Dependencies and generated output
 node_modules/
 frontend/dist/
+frontend/console/
 *.tsbuildinfo
 release/
 .tmp/

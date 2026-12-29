@@ -3,6 +3,11 @@ import { isAbsolute } from 'node:path'
 import pg from 'pg'
 
 export const mfaModule = () => import('./native/identity/mfa.mjs')
+export function consolePort({ port, adminPort = 9463 }) {
+  if (!Number.isInteger(adminPort) || adminPort < 1024 || adminPort > 65535 || adminPort === port)
+    throw Error('Invalid console port')
+  return adminPort
+}
 export async function config() {
   const file = process.env.MONITOR_CONFIG
   if (!file || !isAbsolute(file)) throw Error('Missing protected configuration')

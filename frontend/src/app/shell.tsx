@@ -174,7 +174,7 @@ function PublicHeader({ active }: { active: string }) {
         {!small && <Nav items={entries} active={active} />}
         <div className="actions">
           <Appearance />
-          {!snapshot && (
+          {import.meta.env.MODE === 'console' && !snapshot && (
             <GlassButton
               asChild
               icon={<Settings2 />}

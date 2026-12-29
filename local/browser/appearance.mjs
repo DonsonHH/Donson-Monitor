@@ -47,10 +47,12 @@ async function checkOpening(trigger) {
       if (canvas && canvas.width && canvas.height) {
         const box = panel.getBoundingClientRect()
         const frame = canvas.getBoundingClientRect()
-        const x = Math.floor(((box.right + 9 - frame.left) * canvas.width) / frame.width)
         const y = Math.floor(((box.top + box.height / 2 - frame.top) * canvas.height) / frame.height)
-        if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height)
-          window.rimAlpha.push(canvas.getContext('2d').getImageData(x, y, 1, 1).data[3])
+        for (const edge of [box.left - 9, box.right + 9]) {
+          const x = Math.floor(((edge - frame.left) * canvas.width) / frame.width)
+          if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height)
+            window.rimAlpha.push(canvas.getContext('2d').getImageData(x, y, 1, 1).data[3])
+        }
       }
       window.rimFrame = requestAnimationFrame(sample)
     }

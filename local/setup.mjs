@@ -4,7 +4,7 @@ import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hashPassword } from './native/identity/password.mjs'
-import { connect } from './config.mjs'
+import { connect, consolePort } from './config.mjs'
 import { initialize } from './db.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -45,6 +45,7 @@ export async function prepare(directory, origin) {
     archiveKey: secret(),
     dedicated: true,
   }
+  setup.adminPort = consolePort(setup)
   validate(setup)
   await mkdir(dir, { mode: 0o700 })
   await write(join(dir, 'setup.json'), setup)
@@ -62,7 +63,9 @@ export async function install(directory) {
     await checkPrivate(file)
     return JSON.parse(await readFile(file, 'utf8'))
   }
-  const { target, origin, port, jwt, runtimePassword, archiveKey, dedicated } = await read('setup')
+  const setup = await read('setup')
+  const { target, origin, port, jwt, runtimePassword, archiveKey, dedicated } = setup
+  const adminPort = consolePort(setup)
   const { username, password } = await read('first-login')
   validate({ origin, port })
   const secrets = [jwt, runtimePassword, archiveKey]
@@ -81,6 +84,7 @@ export async function install(directory) {
   const runtime = {
     origin,
     port,
+    adminPort,
     jwt,
     dir: join(dir, 'runtime'),
     mode: 'live',

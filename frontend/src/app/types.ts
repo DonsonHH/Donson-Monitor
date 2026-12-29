@@ -158,6 +158,7 @@ export type Task = {
 export type Session = {
   authenticated: true
   username: string
+  publicOrigin: string
   csrf: string
   mfa: boolean
   recoveryRemaining: number

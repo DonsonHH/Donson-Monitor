@@ -25,6 +25,11 @@ test('a fresh owner can sign in without an imported snapshot or preview credenti
   const { host, port, user, database, password } = db.options
   settings.target = { host, port, user, database, password }
   settings.port = await freePort()
+  assert.equal(settings.adminPort, 9463)
+  settings.adminPort = settings.port
+  await writeFile(join(root, 'setup.json'), JSON.stringify(settings))
+  await assert.rejects(install(root), /console port/)
+  settings.adminPort = await freePort()
   await writeFile(join(root, 'setup.json'), JSON.stringify(settings))
   await install(root)
   await assert.rejects(install(root))
@@ -42,17 +47,20 @@ test('a fresh owner can sign in without an imported snapshot or preview credenti
   )
   await assert.rejects(start({ ...runtime, origin: 'http://monitor.example.org' }), /HTTPS origin/)
   service = await start(runtime)
-  const send = (path, body) =>
+  assert.equal(runtime.adminPort, settings.adminPort)
+  const desk = `http://monitor.localhost:${runtime.adminPort}`
+  const send = (path, body, consoleAccess = true, extra = {}) =>
     new Promise((resolve, reject) => {
       const req = request(
         {
           hostname: '127.0.0.1',
-          port: runtime.port,
+          port: consoleAccess ? runtime.adminPort : runtime.port,
           path,
           method: body ? 'POST' : 'GET',
           headers: {
-            Host: new URL(origin).host,
-            Origin: origin,
+            Host: new URL(consoleAccess ? desk : origin).host,
+            Origin: consoleAccess ? desk : origin,
+            ...extra,
             'Content-Type': 'application/json',
             'CF-Connecting-IP': '192.0.2.10',
           },
@@ -65,17 +73,20 @@ test('a fresh owner can sign in without an imported snapshot or preview credenti
       req.on('error', reject).end(body ? JSON.stringify(body) : undefined)
     })
   assert.equal(await send('/api/preview'), 404)
+  assert.equal(await send('/api/login', owner, false), 404)
+  assert.equal(await send('/api/session', null, false), 404)
+  assert.equal(await send('/api/public/bootstrap', null, false), 200)
   assert.equal(await send('/api/admin/overview'), 401)
   assert.equal(await send('/api/login', owner), 200)
   // Exercise a real live-mode mutation while the lifetime writer lease is held.
-  const { cookie, csrf } = await new Promise((ok, no) => {
+  const { cookie, csrf, publicOrigin } = await new Promise((ok, no) => {
     const req = request(
       {
         hostname: '127.0.0.1',
-        port: runtime.port,
+        port: runtime.adminPort,
         path: '/api/login',
         method: 'POST',
-        headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json' },
+        headers: { Host: new URL(desk).host, Origin: desk, 'Content-Type': 'application/json' },
       },
       (res) => {
         const chunks = []
@@ -83,24 +94,28 @@ test('a fresh owner can sign in without an imported snapshot or preview credenti
         res.on('end', () =>
           ok({
             cookie: res.headers['set-cookie'].map((x) => x.split(';')[0]).join('; '),
-            csrf: JSON.parse(Buffer.concat(chunks)).csrf,
+            ...JSON.parse(Buffer.concat(chunks)),
           }),
         )
       },
     )
     req.once('error', no).end(JSON.stringify(owner))
   })
+  assert.equal(publicOrigin, origin)
+  assert.equal(await send('/api/admin/overview', null, true, { Cookie: cookie }), 200)
+  assert.equal(await send('/api/admin/overview', null, false, { Cookie: cookie }), 404)
+  assert.equal(await send('/api/logout', {}, false, { Cookie: cookie, 'X-CSRF-Token': csrf }), 404)
   const save = async (path, body) =>
     new Promise((ok, no) => {
       const req = request(
         {
           hostname: '127.0.0.1',
-          port: runtime.port,
+          port: runtime.adminPort,
           path: '/api/admin/websites' + path,
           method: 'POST',
           headers: {
-            Host: new URL(origin).host,
-            Origin: origin,
+            Host: new URL(desk).host,
+            Origin: desk,
             'Content-Type': 'application/json',
             Cookie: cookie,
             'X-CSRF-Token': csrf,
@@ -134,6 +149,7 @@ test('a fresh owner can sign in without an imported snapshot or preview credenti
   ])
   await service.close()
   await assert.rejects(send('/api/setup/status'))
+  await assert.rejects(send('/api/setup/status', null, false))
   service = await start(runtime)
   assert.equal(await send('/api/admin/overview'), 401)
   assert.equal(await send('/api/login', owner), 200)

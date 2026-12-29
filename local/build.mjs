@@ -54,11 +54,13 @@ if (flag === '--test') {
     await file('local/' + name)
   await directory('local/test', /^[a-z][a-z0-9-]*\.test\.mjs$/)
 }
-await directory(
-  'frontend/dist',
-  /^(?:index\.html|favicon\.svg|(?:app-icon|apple-touch-icon|favicon-16x16|favicon-32x32)\.png|ridge\.webp|[\w.-]+-[\w-]{8,}\.(?:js|css|woff2))(?:\.(?:gz|br))?$/,
-)
-if (!selected.has('frontend/dist/index.html')) throw Error('Run npm run build first')
+for (const dir of ['frontend/dist', 'frontend/console']) {
+  await directory(
+    dir,
+    /^(?:index\.html|favicon\.svg|(?:app-icon|apple-touch-icon|favicon-16x16|favicon-32x32)\.png|ridge\.webp|[\w.-]+-[\w-]{8,}\.(?:js|css|woff2))(?:\.(?:gz|br))?$/,
+  )
+  if (!selected.has(dir + '/index.html')) throw Error('Run npm run build first')
+}
 let bytes = 0
 const files = []
 await mkdir(out, { mode: 0o700 })

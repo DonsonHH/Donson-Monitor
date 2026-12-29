@@ -10,7 +10,7 @@ npm test
 npm run test:agent
 ```
 
-构建先核对原版组件摘要，再运行 TypeScript 与 Vite，生成 HTML、前端资源和 gzip、Brotli 预压缩副本。修改页面时用组件的公开参数和页面样式。不要直接修改 `frontend/src/components/liquid-glass/` 中的文件。正式部署只用已构建的静态资源。
+构建先核对原版组件摘要，再运行 TypeScript 与 Vite。`frontend/dist` 只含访客构建，`frontend/console` 单独提供管理界面和本机访客视图。两套文件分别预压缩。修改页面时用组件的公开参数和页面样式。不要直接修改 `frontend/src/components/liquid-glass/` 中的文件。正式部署只用已构建的静态资源。
 
 ## 浏览器工作流
 
@@ -24,6 +24,8 @@ node local/browser/preview-cleanup.mjs
 ```
 
 测试使用新建本地数据库与临时凭据，覆盖公开页面、键盘图表、断线恢复、管理工作流、旧数据兼容、凭据遮蔽和双重验证。`--expiry` 会额外等待服务端五分钟的有效期届满。默认检查无 WebGL 时的原件降级行为。设置 `MONITOR_TEST_GPU=1` 可在支持硬件加速的环境复核玻璃效果。浏览器与应用必须使用相同机器的回环地址。测试不能传入生产站点地址。
+
+`node local/browser/entrances.mjs` 单独检查两套构建及两个真实监听端，已纳入上面的浏览器测试。它在临时端口登录，检查会话隔离、私有实时流和两种探针启动命令。其余预览测试使用合并的模拟入口。发布时还要抽查线上管理页面、接口、管理资源和 WebSocket 均不可从公网访问。
 
 在隔离预览上设置 `MONITOR_TEST_GPU=software`，可以用 Chromium 的 SwiftShader 跑同一套 WebGL 交互。此选项只供本机合成测试。记录首屏、首个操作、已载入页面的操作和整页刷新的各自耗时。显卡繁忙时，浏览器在交换文档和编译着色器期间仍可能长时间等待，即使 HTTP 响应已经返回。
 
